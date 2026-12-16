@@ -1,0 +1,10 @@
+Warning: The command '/usr/bin/lwp-request' has been replaced by a script: /usr/bin/lwp-request: Perl script text executable
+Warning: Hidden directory found: /etc/.java
+Warning: Hidden file found: /etc/.updated: ASCII text
+Warning: The file properties have changed:
+         File: /usr/bin/curl
+         Current hash: 1111
+         Stored hash : 2222
+Warning: Process '/usr/bin/foo' (PID 4242) is a hidden process
+Warning: The SSH and rkhunter configuration options should be the same:
+         SSH configuration option 'PermitRootLogin': no

@@ -1,0 +1,12 @@
+"""CyberShield: a free security suite by Veteran Prepper (veteranprepper.org). GPL-3.0-or-later."""
+VERSION = '1.0.0'
+BUILD_LABEL = ''
+APP_ID = 'io.github.venuspcs.CyberShield'
+APP_NAME = 'CyberShield'
+DONATE_URL = 'https://github.com/sponsors/venuspcs'
+SOURCE_URL = 'https://github.com/venuspcs/cybershield'
+BUG_URL = 'https://github.com/venuspcs/cybershield/issues/new'
+SITE_URL = 'https://www.veteranprepper.org'
+PROTON_DOWNLOADS_URL = 'https://account.protonvpn.com/downloads'
+PROTON_SIGNUP_URL = 'https://protonvpn.com/free-vpn'
+PROTON_LOGIN_URL = 'https://account.protonvpn.com/login'

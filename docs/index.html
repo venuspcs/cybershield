@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CyberShield 1.0: free security for GNU/Linux and Windows</title>
+<meta name="description" content="CyberShield: one free app for malware scanning, a plain-language firewall, break-in alerts, rootkit checks and Proton VPN free. GNU/Linux and Windows, x86-64 and ARM64.">
+<link rel="icon" href="screenshots/icon.png">
+<style>
+:root{--bg:#070b0d;--panel:#0d1417;--line:#14c8a8;--acc:#14e0b8;--text:#e8f4f1;--dim:#9db3ae;--gold:#ffb000}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--acc)}.wrap{max-width:1080px;margin:0 auto;padding:24px}
+header{text-align:center;padding:40px 0 10px}header img{width:110px;height:110px}
+h1{font-size:2.6rem;margin:.3em 0 .1em}h2{color:var(--acc);margin-top:2.2em}.tag{color:var(--dim);font-size:1.15rem;max-width:760px;margin:0 auto}
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:28px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h3{margin:.1em 0 .3em}.card small{color:var(--dim)}
+.btn{display:inline-block;margin:8px 8px 0 0;padding:9px 14px;border-radius:8px;border:1px solid var(--line);color:var(--text);text-decoration:none;font-weight:600}
+.btn.main{background:var(--acc);color:#04110e;border-color:var(--acc)}
+.donate{position:fixed;right:18px;bottom:18px;background:var(--gold);color:#1a1200;font-weight:700;padding:10px 16px;border-radius:10px;text-decoration:none;box-shadow:0 4px 18px #0008;z-index:9}
+.donbox{border:4px solid var(--gold);border-radius:12px;padding:18px;text-align:center;margin:30px 0;background:var(--panel)}
+.feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}.feat div{background:var(--panel);border-radius:10px;padding:14px;border-left:3px solid var(--acc)}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}.shots figure{margin:0}.shots img{width:100%;border:1px solid #1f2d31;border-radius:8px}
+.shots figcaption{color:var(--dim);font-size:.9rem;text-align:center}
+pre{background:#030607;border:1px solid #1f2d31;border-radius:8px;padding:12px;overflow:auto;font-size:.9rem}
+footer{color:var(--dim);text-align:center;padding:40px 0 80px}
+</style>
+</head>
+<body>
+<a class="donate" href="https://github.com/sponsors/venuspcs">&#10084; Donate</a>
+<div class="wrap">
+<header>
+<img src="screenshots/icon.png" alt="CyberShield shield logo">
+<h1>CyberShield 1.0</h1>
+<p class="tag">One free app that keeps your computer safe, in plain language. It scans for malware, explains your firewall, catches password guessers, checks for rootkits and gives you Proton VPN free. No account, no subscription, no tracking.</p>
+</header>
+
+<h2>Download</h2>
+<div class="dl">
+<div class="card"><h3>Windows (x64)</h3><small>Most Intel and AMD PCs and laptops</small><br>
+<a class="btn main" href="https://github.com/venuspcs/cybershield/releases/download/v1.0.0/CyberShield-1.0.0-windows-x64-setup.exe">Download installer</a><a class="btn" href="https://github.com/venuspcs/cybershield/releases/download/v1.0.0/CyberShield-1.0.0-windows-x64.zip">Portable zip</a></div>
+<div class="card"><h3>Windows on ARM</h3><small>Snapdragon laptops and Raspberry Pi 5</small><br>
+<a class="btn main" href="https://github.com/venuspcs/cybershield/releases/download/v1.0.0/CyberShield-1.0.0-windows-arm64-setup.exe">Download installer</a><a class="btn" href="https://github.com/venuspcs/cybershield/releases/download/v1.0.0/CyberShield-1.0.0-windows-arm64.zip">Portable zip</a></div>
+<div class="card"><h3>GNU/Linux (x86-64)</h3><small>Flatpak for any distribution</small><br>
+<a class="btn main" href="https://github.com/venuspcs/cybershield/releases/download/v1.0.0/CyberShield-1.0.0-x86_64.flatpak">Download Flatpak</a></div>
+<div class="card"><h3>GNU/Linux (ARM64)</h3><small>Raspberry Pi 5 and other ARM64 boards</small><br>
+<a class="btn main" href="https://github.com/venuspcs/cybershield/releases/download/v1.0.0/CyberShield-1.0.0-aarch64.flatpak">Download Flatpak</a></div>
+</div>
+<p>Checksums: <a href="https://github.com/venuspcs/cybershield/releases/download/v1.0.0/SHA256SUMS">SHA256SUMS</a>. Release notes: <a href="https://github.com/venuspcs/cybershield/releases/tag/v1.0.0">CyberShield 1.0.0</a>. Source code: <a href="https://github.com/venuspcs/cybershield">github.com/venuspcs/cybershield</a>.</p>
+
+<h2>What it does</h2>
+<div class="feat">
+<div><b>Malware Detection.</b> Run quick, full, folder and file scans with ClamAV on GNU/Linux or Microsoft Defender on Windows. Threats are quarantined, and you can restore or delete them.</div>
+<div><b>Real-time protection.</b> Your Downloads folder and USB drives are checked as files arrive. Link Guard checks links before they open (GNU/Linux).</div>
+<div><b>A firewall you can read.</b> Every rule is explained in plain words. Open or block a port, block an address, or turn the firewall on with one click.</div>
+<div><b>Break-in alerts.</b> CyberShield spots password guessing and blocks the attacker automatically. It also shows every open port and what is listening on it.</div>
+<div><b>Rootkit and startup check.</b> Every finding gets a risk level from Safe to High, with what it means and what to do next.</div>
+<div><b>Proton VPN free, built in.</b> Pick a country, use split tunneling, and check for IPv4, IPv6 and DNS leaks.</div>
+<div><b>One score.</b> The Status tab shows which protections are on, along with scan reports and scheduled scans.</div>
+<div><b>One-click setup.</b> CyberShield finds missing tools and installs them for you, and it never removes other software to do it.</div>
+</div>
+
+<div class="donbox"><h3>&#10084; Keep CyberShield free</h3>
+<p>CyberShield is free and open source, built by one disabled Navy veteran with no company behind it. Every security test, bug fix and new feature costs real money in AI tools and test hardware. If it keeps your computer safe, please chip in. Even $3 keeps the next version coming.</p>
+<a class="btn main" href="https://github.com/sponsors/venuspcs">Donate on GitHub Sponsors</a></div>
+
+<h2>Install</h2>
+<h3>Windows</h3>
+<ol>
+<li>Download the installer for your computer: <b>x64</b> for Intel or AMD, <b>ARM64</b> for Snapdragon or Raspberry Pi 5.</li>
+<li>Run it. If SmartScreen says "Windows protected your PC", click <b>More info</b>, then <b>Run anyway</b>. CyberShield is not code-signed yet.</li>
+<li>The installer installs just for you, needs no admin rights, and adds Start menu and desktop icons.</li>
+<li>When CyberShield opens, Windows asks once for admin rights. Answer <b>Yes</b> so it can manage the firewall, read the Security log, handle quarantine and run the VPN.</li>
+</ol>
+<p>Want it portable? Unzip the zip file and double-click <b>CyberShield.exe</b>.</p>
+<h3>GNU/Linux</h3>
+<ol>
+<li>Set up Flatpak and Flathub (<a href="https://flathub.org/setup">flathub.org/setup</a>). On Debian, Ubuntu or Raspberry Pi OS:
+<pre>sudo apt install flatpak
+flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo</pre></li>
+<li>Install the bundle you downloaded:
+<pre>flatpak install --user ./CyberShield-1.0.0-x86_64.flatpak     # Intel or AMD
+flatpak install --user ./CyberShield-1.0.0-aarch64.flatpak    # ARM64 / Raspberry Pi 5</pre></li>
+<li>Open <b>CyberShield</b> from your app menu, or run <code>flatpak run io.github.venuspcs.CyberShield</code>.</li>
+<li>On the Status tab, press <b>Install everything missing</b>. Your computer asks for your password once.</li>
+</ol>
+
+<h2>Screenshots</h2>
+<div class="shots">
+<figure><img src="screenshots/windows-about.png" alt="About page with Donate section"><figcaption>About and Donate</figcaption></figure>
+<figure><img src="screenshots/windows-status.png" alt="Status score"><figcaption>Status at a glance</figcaption></figure>
+<figure><img src="screenshots/windows-quarantine.png" alt="Quarantine and recent detections"><figcaption>Quarantine and detections</figcaption></figure>
+<figure><img src="screenshots/windows-firewall.png" alt="Firewall in plain words"><figcaption>Firewall in plain words</figcaption></figure>
+<figure><img src="screenshots/windows-rootkit.png" alt="Rootkit and startup check"><figcaption>Rootkit and startup check</figcaption></figure>
+<figure><img src="screenshots/windows-vpn.png" alt="Proton VPN free"><figcaption>Proton VPN free</figcaption></figure>
+<figure><img src="screenshots/linux-status.png" alt="GNU/Linux status"><figcaption>GNU/Linux: Status and one-click setup</figcaption></figure>
+<figure><img src="screenshots/windows-intrusion.png" alt="Intrusion alerts"><figcaption>Break-in alerts and open ports</figcaption></figure>
+</div>
+<footer>CyberShield is free software under the GNU GPL v3 or later. Made by <a href="https://x.com/VeteranPrepper">Richard Colbert</a>, a disabled Navy veteran, at <a href="https://www.veteranprepper.org">veteranprepper.org</a>.</footer>
+</div>
+</body>
+</html>

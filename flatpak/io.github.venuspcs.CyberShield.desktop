@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=CyberShield
+GenericName=Security Suite
+Comment=Free virus scanning, firewall, intrusion alerts, rootkit checks and VPN
+Exec=cybershield
+Icon=io.github.venuspcs.CyberShield
+Categories=System;Security;
+Keywords=antivirus;virus;malware;clamav;firewall;ufw;rootkit;vpn;security;
+StartupWMClass=cybershield

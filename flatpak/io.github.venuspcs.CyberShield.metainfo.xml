@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.venuspcs.CyberShield</id>
+  <name>CyberShield</name>
+  <summary>Free virus scanning, firewall, intrusion alerts, rootkit checks and VPN</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="io.github.venuspcs"><name>Veteran Prepper</name></developer>
+  <url type="homepage">https://www.veteranprepper.org</url>
+  <url type="donation">https://github.com/sponsors/venuspcs</url>
+  <description>
+    <p>CyberShield protects a Linux computer in one simple window: ClamAV virus and malware scanning with quarantine and restore, a firewall manager that explains every rule in plain language, failed-login and open-port intrusion checks, rootkit checks with rkhunter or chkrootkit, Proton VPN free, and a watch that scans new downloads as they arrive.</p>
+    <p>No accounts, no subscriptions, no tracking.</p>
+  </description>
+  <launchable type="desktop-id">io.github.venuspcs.CyberShield.desktop</launchable>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="1.0.0" date="2026-12-15"/><release version="0.3.0" date="2026-12-15"/><release version="0.2.2" date="2026-12-15"/><release version="0.2.1" date="2026-12-15"/><release version="0.2.0" date="2026-12-15"/><release version="0.1.0" date="2026-12-15"/></releases>
+</component>

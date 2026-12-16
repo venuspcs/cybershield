@@ -1,0 +1,9 @@
+table inet cybershield {
+  # Your own nftables rules. They live in their own table, so ufw and fail2ban keep working.
+  # Example: drop everything from one address
+  # set blocked4 { type ipv4_addr; flags interval; elements = { 203.0.113.5 } }
+  chain input {
+    type filter hook input priority filter - 5; policy accept;
+    # ip saddr @blocked4 drop
+  }
+}

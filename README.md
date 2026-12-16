@@ -1,0 +1,75 @@
+# CyberShield
+
+**One free app that keeps your computer safe, in plain language. For GNU/Linux and Windows, on Intel/AMD (x86-64) and ARM64.**
+
+CyberShield puts antivirus scanning, a firewall you can actually read, break-in alerts with automatic blocking, rootkit checks and a free VPN in one simple window. No account, no subscription, no tracking, no ads. It is free and open source, built by a disabled Navy veteran with no company behind it.
+
+![CyberShield on Windows: Status](docs/screenshots/windows-status.png)
+
+## Download CyberShield 1.0.0
+
+| Your computer | Download |
+|---|---|
+| **Windows**, Intel or AMD (most PCs and laptops) | [CyberShield-1.0.0-windows-x64-setup.exe](https://github.com/venuspcs/cybershield/releases/download/v1.0.0/CyberShield-1.0.0-windows-x64-setup.exe) (installer) or [portable zip](https://github.com/venuspcs/cybershield/releases/download/v1.0.0/CyberShield-1.0.0-windows-x64.zip) |
+| **Windows on ARM** (Snapdragon laptops, Raspberry Pi 5) | [CyberShield-1.0.0-windows-arm64-setup.exe](https://github.com/venuspcs/cybershield/releases/download/v1.0.0/CyberShield-1.0.0-windows-arm64-setup.exe) (installer) or [portable zip](https://github.com/venuspcs/cybershield/releases/download/v1.0.0/CyberShield-1.0.0-windows-arm64.zip) |
+| **GNU/Linux**, Intel or AMD | [CyberShield-1.0.0-x86_64.flatpak](https://github.com/venuspcs/cybershield/releases/download/v1.0.0/CyberShield-1.0.0-x86_64.flatpak) |
+| **GNU/Linux on ARM64** (Raspberry Pi 5 and other ARM64 boards) | [CyberShield-1.0.0-aarch64.flatpak](https://github.com/venuspcs/cybershield/releases/download/v1.0.0/CyberShield-1.0.0-aarch64.flatpak) |
+
+Checksums: [SHA256SUMS](https://github.com/venuspcs/cybershield/releases/download/v1.0.0/SHA256SUMS). All files are on the [1.0.0 release page](https://github.com/venuspcs/cybershield/releases/tag/v1.0.0). Website: [venuspcs.github.io/cybershield](https://venuspcs.github.io/cybershield/).
+
+## What it does
+
+- **Malware Detection.** Quick, full, folder and file scans with ClamAV on GNU/Linux and Microsoft Defender on Windows. Threats are quarantined, and you can restore or delete them.
+- **Real-time protection.** Your Downloads folder and USB drives are checked as files arrive. Link Guard checks links before they open in your browser (GNU/Linux).
+- **Firewall in plain words.** Every rule is explained in everyday language. Open or block a port, block an address, or turn the firewall on with one click (ufw or firewalld on GNU/Linux, Windows Firewall on Windows).
+- **Intrusion alerts and automatic blocking.** CyberShield spots someone guessing passwords and blocks them (fail2ban on GNU/Linux, the Security event log and Windows Firewall on Windows). It also lists every open port and what is listening on it.
+- **Rootkit and startup check.** Every finding gets a risk level, from Safe to High, with what it means and what to do (rkhunter or chkrootkit on GNU/Linux, a startup and signature check plus Defender Offline scan on Windows).
+- **Proton VPN free, built in.** Choose a country, connect and disconnect, use split tunneling, and run an IPv4, IPv6 and DNS leak check (NetworkManager on GNU/Linux, WireGuard for Windows).
+- **Status at a glance.** One score shows which protections are on, plus scan reports and scheduled scans.
+- **One-click setup.** CyberShield finds missing tools and installs them for you. It never removes other software to do it.
+
+## Install
+
+### Windows
+1. Download the **setup.exe** for your computer: **x64** for Intel or AMD, **ARM64** for Snapdragon or Raspberry Pi 5.
+2. Run it. If SmartScreen says "Windows protected your PC", click **More info**, then **Run anyway**. CyberShield is not code-signed yet.
+3. Follow the installer. It installs just for you and needs no admin rights. It adds Start menu and desktop icons.
+4. When CyberShield opens, Windows asks once for admin rights. Answer **Yes** so CyberShield can manage the firewall, read the Security log, handle quarantine and run the VPN.
+
+*Portable instead:* unzip the zip file and double-click **CyberShield.exe**, or run **Install CyberShield.cmd** inside it.
+*Uninstall:* Settings > Apps > CyberShield, or the **Uninstall CyberShield** program in the install folder.
+
+### GNU/Linux (Flatpak)
+1. Install Flatpak and Flathub if you don't already have them: see [flathub.org/setup](https://flathub.org/setup). On Debian, Ubuntu and Raspberry Pi OS run `sudo apt install flatpak`, then `flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo`.
+2. Install the bundle for your computer:
+   ```
+   flatpak install --user ./CyberShield-1.0.0-x86_64.flatpak     # Intel or AMD
+   flatpak install --user ./CyberShield-1.0.0-aarch64.flatpak    # ARM64 / Raspberry Pi 5
+   ```
+   Flatpak downloads the free runtime it needs from Flathub.
+3. Open **CyberShield** from your app menu, or run `flatpak run io.github.venuspcs.CyberShield`.
+4. On the **Status** tab, press **Install everything missing** to install ClamAV, ufw, fail2ban, rkhunter and WireGuard tools. Your computer asks for your password once.
+
+### Check your download
+```
+sha256sum -c SHA256SUMS --ignore-missing                      # GNU/Linux
+Get-FileHash .\CyberShield-1.0.0-windows-x64-setup.exe         # Windows PowerShell; compare with SHA256SUMS
+```
+
+## Screenshots
+
+| | |
+|---|---|
+| ![About](docs/screenshots/windows-about.png) | ![Malware Detection and quarantine](docs/screenshots/windows-quarantine.png) |
+| ![Firewall](docs/screenshots/windows-firewall.png) | ![Rootkit and startup check](docs/screenshots/windows-rootkit.png) |
+| ![VPN](docs/screenshots/windows-vpn.png) | ![GNU/Linux Status](docs/screenshots/linux-status.png) |
+
+## Support the work
+
+CyberShield is free and stays free. Every security test, bug fix and new feature costs real money in AI tools and test hardware. If it keeps your computer safe, please chip in at **[github.com/sponsors/venuspcs](https://github.com/sponsors/venuspcs)**. Even $3 keeps the next version coming.
+
+By [Richard Colbert](https://x.com/VeteranPrepper), a disabled Navy veteran, at [veteranprepper.org](https://www.veteranprepper.org). See the [roadmap](ROADMAP.md) for what comes next.
+
+## License
+
+GNU General Public License v3.0 or later. See [LICENSE](LICENSE).

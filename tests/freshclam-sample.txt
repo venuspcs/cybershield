@@ -1,0 +1,8 @@
+ClamAV update process started at Mon Dec 15 09:40:12 2026
+WARNING: Your ClamAV installation is OUTDATED!
+WARNING: Local version: 1.4.6 Recommended version: 1.4.7
+DON'T PANIC! Read https://docs.clamav.net/manual/Installing.html
+daily.cld database is up-to-date (version: 28212, sigs: 2077386, f-level: 90, builder: raynman)
+main.cvd database is up-to-date (version: 62, sigs: 6647427, f-level: 90, builder: sigmgr)
+bytecode.cvd database is up-to-date (version: 339, sigs: 80, f-level: 90, builder: nrandolp)
+ERROR: NotifyClamd: Can't find or parse configuration file /etc/clamav/clamd.conf

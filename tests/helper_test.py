@@ -1,0 +1,42 @@
+"""Drives roothelper.py over its pipe exactly like the app does (BOOT + length-prefixed source + JSON lines).
+Run it inside 'unshare -rn' to give the helper a private network namespace where it is 'root'."""
+import json, os, subprocess, sys
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+from cybershield.root import BOOT
+src = open(os.path.join(os.path.dirname(__file__), '..', 'cybershield', 'roothelper.py'), 'rb').read()
+p = subprocess.Popen([sys.executable, '-u', '-c', BOOT], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+p.stdin.write(b'%d\n' % len(src) + src); p.stdin.flush()
+print('ready:', p.stdout.readline().decode().strip())
+n = 0
+def call(action, args=None):
+    global n; n += 1
+    p.stdin.write((json.dumps({'id': n, 'action': action, 'args': args or {}}) + '\n').encode()); p.stdin.flush()
+    lines = 0
+    while True:
+        m = json.loads(p.stdout.readline())
+        if 'line' in m:
+            lines += 1; continue
+        if m.get('done'):
+            r = m.get('result') if m['ok'] else 'ERROR: ' + m['error']
+            print(action, '->', (json.dumps(r) if not isinstance(r, str) else r)[:400], '(streamed %d lines)' % lines if lines else '')
+            return m
+call('ping')
+call('rm_everything', {'path': '/'})
+call('fw_change', {'kind': 'allow_port', 'value': '22; rm -rf /', 'proto': 'tcp'})
+call('fw_change', {'kind': 'block_ip', 'value': '1.2.3.4; reboot'})
+call('install', {'components': ['nmap']})
+call('nft_table_apply', {'text': 'table inet filter { }'})
+call('nft_table_apply', {'text': 'table inet cybershield { }\ntable ip other { }'})
+call('nft_table_apply', {'text': 'include "/etc/passwd"'})
+tpl = open(os.path.join(os.path.dirname(__file__), 'nft_template.txt')).read()
+call('nft_table_apply', {'text': tpl})
+call('nft_table_apply', {'text': 'table inet cybershield { chain input { type filter hook input priority 0; bogus syntax } }'})
+call('nft_table_get')
+cg = sys.argv[1] if len(sys.argv) > 1 else ''
+call('split_apply', {'mark': 51820, 'iface': 'pv-test', 'cgroups': [cg] if cg else [], 'ips': ['52.21.130.202', '34.225.159.174', '2a03:2880::1', 'not-an-ip'], 'src4': ['10.2.0.2', 'bad'], 'src6': ['2a07:b944::2:2']})
+print(subprocess.run(['/usr/sbin/nft', 'list', 'table', 'inet', 'cybershield_split'], capture_output=True, text=True).stdout)
+call('split_apply', {'mark': 51820, 'iface': 'bad name with spaces', 'ips': []})
+call('split_clear')
+call('dpkg_verify', {'paths': ['/usr/bin/ls', '/etc/hostname', 'relative/path']})
+call('move', {'src': '/etc/passwd', 'dst': '/tmp/x'})
+p.stdin.close(); print('helper exit code after window closed:', p.wait(timeout=10))

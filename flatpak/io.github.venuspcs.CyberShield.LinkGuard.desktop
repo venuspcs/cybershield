@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=CyberShield Link Guard
+Comment=Checks links from other apps before they open in your browser
+Exec=cybershield --open-link %u
+Icon=io.github.venuspcs.CyberShield
+MimeType=x-scheme-handler/http;x-scheme-handler/https;
+NoDisplay=true
+Categories=Network;Security;
