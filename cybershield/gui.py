@@ -244,13 +244,40 @@ class Window(QMainWindow):
         self.adm_label.setText('Admin service: starting')
         root.CLIENT.start(on_state=lambda st: self.bridge.done.emit(lambda _s: self.after_admin(), st))
 
+    def ask_install_helper(self):
+        """First launch (or a new version): ask before installing the root-owned admin helper (1.2.0 security model)."""
+        info = root.CLIENT.install or {}
+        what = ('CyberShield needs to install its small admin helper as a root-owned file at %s (owner root, mode 0755). '
+                'It is checked (owner, permissions and SHA-256 fingerprint) every time CyberShield starts, and it is the only thing '
+                'that ever runs as administrator.' % root.HELPER_PATH) if info.get('why') == 'missing' else (
+                'This version of CyberShield comes with an updated admin helper. CyberShield will replace %s with the new '
+                'root-owned copy and check its SHA-256 fingerprint.' % root.HELPER_PATH)
+        mb = QMessageBox(self); mb.setWindowTitle('Install the admin helper')
+        mb.setIcon(QMessageBox.Icon.Warning if not info.get('trusted') else QMessageBox.Icon.Information)
+        mb.setText(what + '\n\nYour computer will ask for your password (you may be asked twice: once to install, once to start it).')
+        if info.get('note'):
+            mb.setInformativeText(info['note'])
+        yes = mb.addButton('Install helper', QMessageBox.ButtonRole.AcceptRole)
+        mb.addButton('Not now (admin features off)', QMessageBox.ButtonRole.RejectRole)
+        mb.exec()
+        if mb.clickedButton() != yes:
+            root.CLIENT.state = 'cancelled'; self.after_admin(); return
+        self.adm_label.setText('Admin service: installing the admin helper')
+        threading.Thread(target=root.CLIENT.install_and_start,
+                         args=(lambda st: self.bridge.done.emit(lambda _s: self.after_admin(), st),), daemon=True).start()
+
     def after_admin(self):
         st = root.CLIENT.state
+        if st == 'needs_install':
+            if self.shot:
+                self.adm_label.setText('Admin service: off (preview mode).'); return
+            self.ask_install_helper(); return
         txt = {'ready': '\u2714 Admin service running for this session (no more sign-ins needed).', 'cancelled': '\u26a0 ' + ADMIN_OFF,
                'failed': '\u26a0 The admin service could not start: %s' % (root.CLIENT.error or 'unknown error'), 'ended': '\u26a0 The admin service stopped. Reopen CyberShield.',
-               'off': 'Admin service: off (preview mode).', 'starting': 'Admin service: starting'}.get(st, st)
+               'off': 'Admin service: off (preview mode).', 'starting': 'Admin service: starting',
+               'installing': 'Admin service: installing the admin helper'}.get(st, st)
         self.adm_label.setText(txt)
-        if st == 'starting':
+        if st in ('starting', 'installing'):
             return
         self.refresh_status()
         if st == 'ready':
@@ -539,7 +566,7 @@ class Window(QMainWindow):
         self.scan_job = Job(self, clamav.scan_args(paths, full), self.scan_line, self.scan_done)
 
     def scan_line(self, line):
-        hit = clamav.parse_line(line)
+        hit = clamav.parse_line(line, self.scan_paths)
         if hit:
             i = self.scan_found.rowCount(); self.scan_found.insertRow(i)
             for j, v in enumerate((hit[0], hit[1], 'found')):
@@ -1313,10 +1340,12 @@ def shared_memory_link(url, r):
 def open_link(url):
     """Link Guard entry point: check, then open in the real browser or warn."""
     r = linkcheck.check(url)
+    if not linkguard.safe_url(url):
+        r = dict(r, level='bad', reasons=['This is not a normal web link (only http and https links are opened).'] + list(r.get('reasons') or []))
     r = shared_memory_link(url, r)
     try:
         with open(os.path.join(data_dir(), 'logs', 'realtime.log'), 'a') as fh:
-            fh.write('%s  Link Guard: %s -> %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), url[:200], r['level']))
+            fh.write('%s  Link Guard: %s -> %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), r.get('host') or '(not a web address)', r['level']))   # host only: full links can carry login tokens
     except OSError:
         pass
     if r['level'] == 'ok':
@@ -1329,8 +1358,10 @@ def open_link(url):
     mb.setInformativeText('\n'.join('\u2022 ' + x for x in r['reasons']))
     no = mb.addButton("Don't open (recommended)" if r['level'] == 'bad' else "Don't open", QMessageBox.ButtonRole.RejectRole)
     yes = mb.addButton('Open anyway' if r['level'] == 'bad' else 'Open', QMessageBox.ButtonRole.AcceptRole)
+    if not linkguard.safe_url(url):
+        yes.setEnabled(False)
     mb.setDefaultButton(no); mb.exec()
-    if mb.clickedButton() == yes:
+    if mb.clickedButton() == yes and linkguard.safe_url(url):
         linkguard.open_in_browser(url)
     return 0
 

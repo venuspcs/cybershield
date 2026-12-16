@@ -48,13 +48,23 @@ def forget():
     _which.clear()
 
 
+PKEXEC = '/usr/bin/pkexec'
+ROOT_DIRS = ('/usr/libexec/', '/usr/sbin/', '/usr/bin/', '/sbin/', '/bin/')
+
+
 def wrap(args, root=False):
-    """Full argv to run args on the real computer (first item is a tool name or path)."""
+    """Full argv to run args on the real computer (first item is a tool name or path).
+    root=True only accepts an absolute program in a root-owned system folder: a tool name would be looked up in the user's
+    PATH, where malware could drop a fake 'ufw' in ~/.local/bin and have it run as root after the password prompt."""
     args = list(args)
+    if root:
+        if not args or not args[0].startswith(ROOT_DIRS) or '/../' in args[0]:
+            raise ValueError('root commands must be an absolute path in a system folder')
+        if not is_root():
+            args = [PKEXEC] + args
+        return _outer(args)
     if args and not args[0].startswith('/'):
         args[0] = which(args[0]) or args[0]
-    if root and not is_root():
-        args = ['pkexec'] + args
     return _outer(args)
 
 

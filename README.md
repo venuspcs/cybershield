@@ -6,20 +6,22 @@ CyberShield puts antivirus scanning, a firewall you can actually read, break-in 
 
 ![CyberShield on Windows: Status](docs/screenshots/windows-status.png)
 
-**New in CyberShield 1.1.0: Shared Threat Memory.** CyberShield now remembers the attacker. When one of your computers spots suspicious activity, your other CyberShield computers can remember it too, so repeat attackers get stopped before they finish a multi-step attack, and every alert and block comes with a plain-English explanation of why.
+**New in CyberShield 1.2.0: security hardening for Linux and Windows, and Shared Threat Memory now on Windows too.** A full security audit tightened how CyberShield runs with admin rights. On Windows it now installs into `C:\Program Files\CyberShield`, where only administrators can change its files. On GNU/Linux the admin helper is a fixed, root-owned file that is checksum-verified every time it starts.
+
+**New in 1.1.0: Shared Threat Memory.** CyberShield now remembers the attacker. When one of your computers spots suspicious activity, your other CyberShield computers can remember it too, so repeat attackers get stopped before they finish a multi-step attack, and every alert and block comes with a plain-English explanation of why.
 
 ## Download
 
-CyberShield 1.1.0 is live as source code on this repository's `main` branch. The latest ready-to-install downloads are still the **1.0.0** files below; 1.1.0 installers and Flatpaks will be posted on the [releases page](https://github.com/venuspcs/cybershield/releases) when they are built.
+CyberShield **1.2.0** is the current version, with ready-to-install files for all four platforms on the [releases page](https://github.com/venuspcs/cybershield/releases).
 
 | Your computer | Download |
 |---|---|
-| **Windows**, Intel or AMD (most PCs and laptops) | [CyberShield-1.0.0-windows-x64-setup.exe](https://github.com/venuspcs/cybershield/releases/download/v1.0.0/CyberShield-1.0.0-windows-x64-setup.exe) (installer) or [portable zip](https://github.com/venuspcs/cybershield/releases/download/v1.0.0/CyberShield-1.0.0-windows-x64.zip) |
-| **Windows on ARM** (Snapdragon laptops, Raspberry Pi 5) | [CyberShield-1.0.0-windows-arm64-setup.exe](https://github.com/venuspcs/cybershield/releases/download/v1.0.0/CyberShield-1.0.0-windows-arm64-setup.exe) (installer) or [portable zip](https://github.com/venuspcs/cybershield/releases/download/v1.0.0/CyberShield-1.0.0-windows-arm64.zip) |
-| **GNU/Linux**, Intel or AMD | [CyberShield-1.0.0-x86_64.flatpak](https://github.com/venuspcs/cybershield/releases/download/v1.0.0/CyberShield-1.0.0-x86_64.flatpak) |
-| **GNU/Linux on ARM64** (Raspberry Pi 5 and other ARM64 boards) | [CyberShield-1.0.0-aarch64.flatpak](https://github.com/venuspcs/cybershield/releases/download/v1.0.0/CyberShield-1.0.0-aarch64.flatpak) |
+| **Windows**, Intel or AMD (most PCs and laptops) | [CyberShield-1.2.0-windows-x64-setup.exe](https://github.com/venuspcs/cybershield/releases/download/v1.2.0/CyberShield-1.2.0-windows-x64-setup.exe) (installer) or [portable zip](https://github.com/venuspcs/cybershield/releases/download/v1.2.0/CyberShield-1.2.0-windows-x64.zip) |
+| **Windows on ARM** (Snapdragon laptops, Raspberry Pi 5) | [CyberShield-1.2.0-windows-arm64-setup.exe](https://github.com/venuspcs/cybershield/releases/download/v1.2.0/CyberShield-1.2.0-windows-arm64-setup.exe) (installer) or [portable zip](https://github.com/venuspcs/cybershield/releases/download/v1.2.0/CyberShield-1.2.0-windows-arm64.zip) |
+| **GNU/Linux**, Intel or AMD | [CyberShield-1.2.0-x86_64.flatpak](https://github.com/venuspcs/cybershield/releases/download/v1.2.0/CyberShield-1.2.0-x86_64.flatpak) |
+| **GNU/Linux on ARM64** (Raspberry Pi 5 and other ARM64 boards) | [CyberShield-1.2.0-aarch64.flatpak](https://github.com/venuspcs/cybershield/releases/download/v1.2.0/CyberShield-1.2.0-aarch64.flatpak) |
 
-Checksums: [SHA256SUMS](https://github.com/venuspcs/cybershield/releases/download/v1.0.0/SHA256SUMS). All files are on the [1.0.0 release page](https://github.com/venuspcs/cybershield/releases/tag/v1.0.0). Website: [venuspcs.github.io/cybershield](https://venuspcs.github.io/cybershield/).
+Checksums: [SHA256SUMS.txt](https://github.com/venuspcs/cybershield/releases/download/v1.2.0/SHA256SUMS.txt). All files are on the [1.2.0 release page](https://github.com/venuspcs/cybershield/releases/tag/v1.2.0). Website: [venuspcs.github.io/cybershield](https://venuspcs.github.io/cybershield/).
 
 ## What it does
 
@@ -69,27 +71,28 @@ Every decision gets a plain-English **Decision Trace**: which detector fired, wh
 ### Windows
 1. Download the **setup.exe** for your computer: **x64** for Intel or AMD, **ARM64** for Snapdragon or Raspberry Pi 5.
 2. Run it. If SmartScreen says "Windows protected your PC", click **More info**, then **Run anyway**. CyberShield is not code-signed yet.
-3. Follow the installer. It installs just for you and needs no admin rights. It adds Start menu and desktop icons.
+3. Follow the installer. Windows asks for admin rights: CyberShield installs into **C:\Program Files\CyberShield** for everyone on the computer, where only administrators can change its files (since 1.2.0). It adds Start menu and desktop icons.
 4. When CyberShield opens, Windows asks once for admin rights. Answer **Yes** so CyberShield can manage the firewall, read the Security log, handle quarantine and run the VPN.
 
-*Portable instead:* unzip the zip file and double-click **CyberShield.exe**, or run **Install CyberShield.cmd** inside it.
+*Portable instead:* unzip the zip file and run **Install CyberShield.cmd** inside it (it also installs into Program Files). Double-clicking **CyberShield.exe** straight from Downloads or the Desktop works for a look around, but admin features stay off there, because any program could change files in those folders.
 *Uninstall:* Settings > Apps > CyberShield, or the **Uninstall CyberShield** program in the install folder.
 
 ### GNU/Linux (Flatpak)
-1. Install Flatpak and Flathub if you don't already have them: see [flathub.org/setup](https://flathub.org/setup). On Debian, Ubuntu and Raspberry Pi OS run `sudo apt install flatpak`, then `flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo`.
-2. Install the bundle for your computer:
+1. Install Flatpak and Flathub if you don't already have them: see [flathub.org/setup](https://flathub.org/setup). On Debian, Ubuntu and Raspberry Pi OS run `sudo apt install flatpak`, then `sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo`.
+2. Install the bundle for your computer **system-wide** (recommended):
    ```
-   flatpak install --user ./CyberShield-1.0.0-x86_64.flatpak     # Intel or AMD
-   flatpak install --user ./CyberShield-1.0.0-aarch64.flatpak    # ARM64 / Raspberry Pi 5
+   sudo flatpak install ./CyberShield-1.2.0-x86_64.flatpak     # Intel or AMD
+   sudo flatpak install ./CyberShield-1.2.0-aarch64.flatpak    # ARM64 / Raspberry Pi 5
    ```
-   Flatpak downloads the free runtime it needs from Flathub.
+   Flatpak downloads the free runtime it needs from Flathub. A system-wide install lives in a root-owned folder, so nothing running as you (including malware) can change CyberShield's files. A `--user` install still works, but CyberShield will warn you about it.
+   On first start, CyberShield asks to install its small admin helper as a root-owned file at `/usr/libexec/cybershield-root-helper` and checks its fingerprint every time it starts (since 1.2.0).
 3. Open **CyberShield** from your app menu, or run `flatpak run io.github.venuspcs.CyberShield`.
 4. On the **Status** tab, press **Install everything missing** to install ClamAV, ufw, fail2ban, rkhunter and WireGuard tools. Your computer asks for your password once.
 
 ### Check your download
 ```
-sha256sum -c SHA256SUMS --ignore-missing                      # GNU/Linux
-Get-FileHash .\CyberShield-1.0.0-windows-x64-setup.exe         # Windows PowerShell; compare with SHA256SUMS
+sha256sum -c SHA256SUMS.txt --ignore-missing                      # GNU/Linux
+Get-FileHash .\CyberShield-1.2.0-windows-x64-setup.exe         # Windows PowerShell; compare with SHA256SUMS.txt
 ```
 
 ## Screenshots

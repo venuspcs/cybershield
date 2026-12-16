@@ -90,6 +90,15 @@ def country_for(name):
 
 
 # ---------- NetworkManager ----------
+def nm_id(name):
+    """A NetworkManager profile name, always passed after the 'id' keyword so it can never be read as an nmcli option or
+    keyword (a name like '--ask' or 'uuid'). Control characters and empty names are refused."""
+    n = str(name or '')
+    if not n or len(n) > 255 or any(ord(ch) < 32 or ord(ch) == 127 for ch in n):
+        raise ValueError('bad connection name')
+    return n
+
+
 def nmcli_ok():
     return bool(host.which('nmcli'))
 
@@ -124,7 +133,7 @@ def looks_like_wireguard(path):
 
 
 def _get(name, *fields):
-    r = host.run(['nmcli', '-g', ','.join(fields), 'connection', 'show', name], timeout=20)
+    r = host.run(['nmcli', '-g', ','.join(fields), 'connection', 'show', 'id', nm_id(name)], timeout=20)
     return r.out.splitlines() if r.ok else []
 
 
@@ -151,7 +160,7 @@ def repair_profile(name):
     """Puts a profile on the safe settings. Returns the list of things fixed."""
     bad = profile_problems(name)
     if bad:
-        r = host.run(['nmcli', 'connection', 'modify', name, 'connection.autoconnect', 'no', 'ipv4.route-table', '0', 'ipv6.route-table', '0',
+        r = host.run(['nmcli', 'connection', 'modify', 'id', nm_id(name), 'connection.autoconnect', 'no', 'ipv4.route-table', '0', 'ipv6.route-table', '0',
                       'wireguard.fwmark', hex(FWMARK), 'wireguard.mtu', str(MTU)], timeout=30)
         if not r.ok:
             raise RuntimeError('Could not fix the VPN settings: ' + (r.err.strip() or 'failed'))
@@ -187,7 +196,11 @@ def import_conf(path, country=None):
     while name in existing:
         name = (base[:13] + '-%d' % i)[:15]; i += 1
     dst = os.path.join(data_dir(), 'vpn', name + '.conf')
-    shutil.copyfile(path, dst); os.chmod(dst, 0o600)
+    if os.path.lexists(dst):
+        os.unlink(dst)
+    fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), 0o600)   # private key: owner-only from the first byte
+    with os.fdopen(fd, 'w') as out:
+        out.write(text)
     try:
         r = host.run(['nmcli', 'connection', 'import', 'type', 'wireguard', 'file', dst], timeout=60)
         if not r.ok:
@@ -230,10 +243,10 @@ def up(name, split=None):
         notes.append('Fixed VPN settings (%s).' % ', '.join(fixed))
     for c in connections():
         if c['active'] and c['name'] != name:
-            host.run(['nmcli', 'connection', 'down', c['name']], timeout=60)
+            host.run(['nmcli', 'connection', 'down', 'id', nm_id(c['name'])], timeout=60)
     if _has_split(split):
         notes.append(apply_split(name, split))   # before connecting, so live app connections never touch the VPN
-    r = host.run(['nmcli', 'connection', 'up', name], timeout=90)
+    r = host.run(['nmcli', 'connection', 'up', 'id', nm_id(name)], timeout=90)
     if not r.ok:
         clear_split(); v6_clear()
         raise RuntimeError(r.err.strip() or 'could not connect')
@@ -244,7 +257,7 @@ def up(name, split=None):
         notes.append(n6)
     small, big = health()
     if not small:
-        host.run(['nmcli', 'connection', 'down', name], timeout=60); clear_split(); v6_clear()
+        host.run(['nmcli', 'connection', 'down', 'id', nm_id(name)], timeout=60); clear_split(); v6_clear()
         raise RuntimeError('The VPN connected but no traffic got through, so CyberShield disconnected it again to keep you online. '
                            'Try another server (Country list) and press VPN check-up.')
     if not big:
@@ -253,7 +266,7 @@ def up(name, split=None):
 
 
 def down(name):
-    r = host.run(['nmcli', 'connection', 'down', name], timeout=60)
+    r = host.run(['nmcli', 'connection', 'down', 'id', nm_id(name)], timeout=60)
     if not r.ok:
         raise RuntimeError(r.err.strip() or 'could not disconnect')
     clear_split(); v6_clear()
@@ -263,13 +276,13 @@ def disconnect_all():
     n = 0
     for c in connections():
         if c['active']:
-            host.run(['nmcli', 'connection', 'down', c['name']], timeout=60); n += 1
+            host.run(['nmcli', 'connection', 'down', 'id', nm_id(c['name'])], timeout=60); n += 1
     clear_split(); v6_clear()
     return n
 
 
 def remove(name):
-    r = host.run(['nmcli', 'connection', 'delete', name], timeout=60)
+    r = host.run(['nmcli', 'connection', 'delete', 'id', nm_id(name)], timeout=60)
     if not r.ok:
         raise RuntimeError(r.err.strip() or 'could not remove')
     s = S.load(); m = s.get('vpn_meta') or {}

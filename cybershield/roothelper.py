@@ -1,8 +1,11 @@
-"""CyberShield root helper. Started ONCE per session with a single pkexec prompt; talks to the (non-root)
-CyberShield window over its own stdin/stdout pipe using one JSON object per line, and exits as soon as the
-window closes (end of input). It only performs the fixed actions in ACTIONS, validates every argument
-itself and never runs a command it was given. Self-contained: standard library only."""
-import ipaddress, json, os, pwd, re, subprocess, sys, threading
+#!/usr/bin/python3 -I
+"""CyberShield root helper (1.2.0). Installed ONCE as a root-owned file, /usr/libexec/cybershield-root-helper (root:root 0755),
+and started with a single pkexec prompt per session: pkexec /usr/libexec/cybershield-root-helper. The app never pipes code into
+a root Python any more; it checks this file's owner, mode and SHA-256 before every start. Talks to the (non-root) CyberShield
+window over its own stdin/stdout pipe using one JSON object per line, and exits as soon as the window closes (end of input).
+It only performs the fixed actions in ACTIONS, validates every argument itself and never runs a command it was given.
+Runs in Python isolated mode (-I: no PYTHONPATH, no user site-packages, no script-folder imports). Standard library only."""
+import hashlib, ipaddress, json, os, pwd, re, secrets, stat, subprocess, sys, tempfile, threading
 
 os.environ.update({'PATH': '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8',
                    'DEBIAN_FRONTEND': 'noninteractive', 'APT_LISTCHANGES_FRONTEND': 'none'})
@@ -16,6 +19,12 @@ F2B_FILE = '/etc/fail2ban/jail.d/cybershield.local'
 RKH_FILE = '/etc/rkhunter.d/cybershield.conf'
 SPLIT_TABLE = 'cybershield_split'
 CALLER_UID = int(os.environ.get('PKEXEC_UID') or os.getuid())
+HELPER_VERSION = '1.2.0'
+STATE_DIR = '/run/cybershield'                 # root-only (0700); was a predictable file in world-writable /dev/shm before 1.2.0
+QDIR = '/var/lib/cybershield/quarantine'       # root-only (0700) quarantine for files the window itself cannot move
+QLEDGER = QDIR + '/ledger.json'                # the only record restores trust: original path, owner and mode, written by root
+QID_RE = re.compile(r'^[0-9a-f]{16}$')
+NO_QUARANTINE = ('/proc', '/sys', '/dev', '/run', '/boot', '/var/lib/cybershield', '/usr/libexec/cybershield-root-helper')
 
 PACKAGES = {   # component -> package names per package manager (fixed list; nothing else can be installed)
     'clamav': {'apt': ['clamav', 'clamav-freshclam'], 'dnf': ['clamav', 'clamav-update'], 'pacman': ['clamav'], 'zypper': ['clamav']},
@@ -80,12 +89,47 @@ def pkg_manager():
     return ''
 
 
+def secure_dir(path, mode=0o755):
+    """Creates (or checks) a directory owned by this process's user (root) that nobody else can write, refusing a symlink or a
+    group/world-writable directory anywhere along the path. Returns the path."""
+    me = os.geteuid(); cur = ''
+    parts = [p for p in path.split('/') if p]
+    for i, part in enumerate(parts):
+        cur += '/' + part
+        try:
+            st = os.lstat(cur)
+        except FileNotFoundError:
+            os.mkdir(cur, mode if i == len(parts) - 1 else 0o755)
+            st = os.lstat(cur)
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+            raise Fail('Unsafe folder (symlink or not a folder): %s' % cur)
+        if st.st_uid not in (0, me) or st.st_mode & 0o022:
+            raise Fail('Unsafe folder (another user can change it): %s' % cur)
+    return cur or '/'
+
+
 def write(path, text, mode=0o644):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + '.cs-tmp'
-    with open(tmp, 'w') as f:
-        f.write(text)
-    os.chmod(tmp, mode); os.replace(tmp, path)
+    """Atomic root-owned write: random temp file in the same checked folder, fsync, chmod, then os.replace.
+    Never follows a symlink and never replaces anything that is not a regular file."""
+    d = secure_dir(os.path.dirname(path))
+    try:
+        st = os.lstat(path)
+        if not stat.S_ISREG(st.st_mode):
+            raise Fail('Refusing to replace %s: it is not a regular file.' % path)
+    except FileNotFoundError:
+        pass
+    fd, tmp = tempfile.mkstemp(dir=d, prefix='.cs-', suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'w') as f:
+            f.write(text); f.flush(); os.fsync(f.fileno())
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 # ---------- validation ----------
@@ -113,7 +157,7 @@ def v_iface(x):
 
 # ---------- actions ----------
 def a_ping(a, rid):
-    return {'uid': os.getuid(), 'caller': CALLER_UID, 'pm': pkg_manager()}
+    return {'uid': os.getuid(), 'caller': CALLER_UID, 'pm': pkg_manager(), 'version': HELPER_VERSION}
 
 
 def a_freshclam(a, rid):
@@ -440,25 +484,150 @@ def a_f2b_unban(a, rid):
     return {'out': out}
 
 
-def a_move(a, rid):
-    """Quarantine/restore move for files the window can't move itself. Only into or out of the caller's CyberShield quarantine folder."""
-    src, dst = os.path.realpath(a.get('src', '')), os.path.abspath(a.get('dst', ''))
-    home = pwd.getpwuid(CALLER_UID).pw_dir
-    qroots = [os.path.join(home, '.var/app/io.github.venuspcs.CyberShield/data/cybershield/quarantine'), os.path.join(home, '.local/share/cybershield/quarantine')]
-    inq = lambda p: any(p.startswith(q + '/') for q in qroots)
-    if not (inq(dst) or inq(src)) or not os.path.isfile(src):
-        raise Fail('That move is not allowed.')
-    owner = a.get('owner') or '%d:%d' % (CALLER_UID, pwd.getpwuid(CALLER_UID).pw_gid)
-    if not re.fullmatch(r'\d+:\d+', owner):
-        raise Fail('bad owner')
-    rc, out, err = run(['mv', '-f', '--', src, dst], timeout=300)
-    if rc != 0:
-        raise Fail(err)
-    uid, gid = (int(x) for x in owner.split(':'))
-    if inq(dst):
-        uid, gid = CALLER_UID, pwd.getpwuid(CALLER_UID).pw_gid
-    os.chown(dst, uid, gid)
+# ---------- root quarantine (1.2.0) ----------
+# Before 1.2.0 a "move" action let the window move any file to any path as root and chown it to any owner, trusting a
+# quarantine index the user (or malware running as the user) could edit. Now files the window cannot move itself go into
+# a root-only folder, and the ONLY record a restore trusts is the ledger root wrote there. Restores go back to the recorded
+# path with the recorded owner, are created with O_EXCL|O_NOFOLLOW (never through a symlink), and are hash-checked first.
+def _abs_path(p):
+    if not isinstance(p, str) or not p.startswith('/') or '\x00' in p or '\n' in p or len(p) > 4096:
+        raise Fail('bad path')
+    return os.path.normpath(p)
+
+
+def _ledger():
+    secure_dir(QDIR, 0o700)
+    try:
+        st = os.lstat(QLEDGER)
+        if not stat.S_ISREG(st.st_mode):
+            raise Fail('quarantine ledger is not a regular file')
+        with open(QLEDGER) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except FileNotFoundError:
+        return {}
+    except ValueError:
+        return {}
+
+
+def _save_ledger(d):
+    write(QLEDGER, json.dumps(d, indent=1), 0o600)
+
+
+def _copy_fd(src_fd, dst_fd):
+    h = hashlib.sha256(); n = 0
+    while True:
+        b = os.read(src_fd, 1 << 20)
+        if not b:
+            break
+        h.update(b); n += len(b)
+        while b:
+            b = b[os.write(dst_fd, b):]
+    os.fsync(dst_fd)
+    return h.hexdigest(), n
+
+
+def _check_parent(path):
+    parent = os.path.dirname(path)
+    if os.path.realpath(parent) != parent:
+        raise Fail('The folder %s goes through a symlink, so CyberShield will not touch it as administrator.' % parent)
+    if not os.path.isdir(parent):
+        raise Fail('The folder %s does not exist any more.' % parent)
+    return parent
+
+
+_QLOCK = threading.Lock()
+
+
+def a_q_add(a, rid):
+    """Moves one regular file (that the window could not move) into the root-only quarantine. Returns its id and SHA-256."""
+    src = _abs_path(a.get('src'))
+    if any(src == p or src.startswith(p + '/') for p in NO_QUARANTINE) or src == '/':
+        raise Fail('That file can not be quarantined.')
+    _check_parent(src)
+    fd = os.open(src, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, 'O_CLOEXEC', 0))
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise Fail('Only regular files can be quarantined.')
+        with _QLOCK:
+            led = _ledger()
+            qid = secrets.token_hex(8)
+            dst = os.path.join(QDIR, qid)
+            out = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o400)
+            try:
+                digest, size = _copy_fd(fd, out)
+            finally:
+                os.close(out)
+            cur = os.lstat(src)
+            if (cur.st_dev, cur.st_ino) != (st.st_dev, st.st_ino):
+                os.unlink(dst)
+                raise Fail('The file changed while it was being quarantined; nothing was moved.')
+            os.unlink(src)
+            led[qid] = {'original': src, 'uid': st.st_uid, 'gid': st.st_gid, 'mode': stat.S_IMODE(st.st_mode) & 0o777,
+                        'sha256': digest, 'size': size, 'caller': CALLER_UID}
+            _save_ledger(led)
+    finally:
+        os.close(fd)
+    return {'id': qid, 'sha256': digest, 'size': size}
+
+
+def a_q_restore(a, rid):
+    qid = str(a.get('id', ''))
+    if not QID_RE.match(qid):
+        raise Fail('bad quarantine id')
+    with _QLOCK:
+        led = _ledger(); rec = led.get(qid)
+        if not rec:
+            raise Fail('That item is not in the administrator quarantine.')
+        dst = _abs_path(rec['original']); _check_parent(dst)
+        src = os.path.join(QDIR, qid)
+        fd = os.open(src, os.O_RDONLY | os.O_NOFOLLOW)
+        try:
+            h = hashlib.sha256()
+            for b in iter(lambda: os.read(fd, 1 << 20), b''):
+                h.update(b)
+            if h.hexdigest() != rec.get('sha256'):
+                raise Fail('The quarantined copy does not match what was quarantined; it was not restored.')
+            os.lseek(fd, 0, os.SEEK_SET)
+            try:
+                st = os.lstat(dst)
+                if not a.get('overwrite'):
+                    raise Fail('A file already exists at %s.' % dst)
+                if not stat.S_ISREG(st.st_mode):
+                    raise Fail('Something that is not a regular file is in the way at %s.' % dst)
+                os.unlink(dst)
+            except FileNotFoundError:
+                pass
+            out = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            try:
+                _copy_fd(fd, out)
+                os.fchown(out, int(rec['uid']), int(rec['gid']))
+                os.fchmod(out, int(rec['mode']) & 0o777)      # set-user-ID / set-group-ID bits are never restored
+            finally:
+                os.close(out)
+        finally:
+            os.close(fd)
+        os.unlink(src); led.pop(qid, None); _save_ledger(led)
+    return {'restored': dst}
+
+
+def a_q_delete(a, rid):
+    qid = str(a.get('id', ''))
+    if not QID_RE.match(qid):
+        raise Fail('bad quarantine id')
+    with _QLOCK:
+        led = _ledger()
+        try:
+            os.unlink(os.path.join(QDIR, qid))
+        except FileNotFoundError:
+            pass
+        led.pop(qid, None); _save_ledger(led)
     return {'ok': True}
+
+
+def a_q_list(a, rid):
+    return {'items': _ledger()}
 
 
 def a_ports(a, rid):
@@ -522,21 +691,26 @@ def a_split_apply(a, rid):
     return {'cgroups': len(cgroups) if used_cg else 0, 'v4': len(v4), 'v6': len(v6), 'cgroup_error': '' if used_cg or not cgroups else 'app matching not supported here'}
 
 
-V6_STATE = '/dev/shm/cybershield-v6guard.json'   # root-only, cleared on reboot; survives app restarts
+V6_STATE = STATE_DIR + '/v6guard.json'   # root-only folder in /run: cleared on reboot; survives app restarts
 
 
 def _v6_state():
     try:
-        d = json.load(open(V6_STATE))
+        secure_dir(STATE_DIR, 0o700)
+        st = os.lstat(V6_STATE)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid():
+            return {}
+        with open(V6_STATE) as f:
+            d = json.load(f)
         return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
+    except (OSError, ValueError, Fail):
         return {}
 
 
 def _v6_save(d):
     if d:
-        with open(V6_STATE, 'w') as f:
-            json.dump(d, f)
+        secure_dir(STATE_DIR, 0o700)
+        write(V6_STATE, json.dumps(d), 0o600)
     else:
         try:
             os.remove(V6_STATE)
@@ -642,7 +816,9 @@ def handle(req):
 
 
 def main():
-    send({'ready': True, 'uid': os.getuid(), 'pm': pkg_manager()})
+    if hasattr(os, 'geteuid') and os.geteuid() != 0 and not os.environ.get('CYBERSHIELD_HELPER_TEST'):
+        sys.stderr.write('cybershield-root-helper: start it with pkexec.\n'); sys.exit(1)
+    send({'ready': True, 'uid': os.getuid(), 'pm': pkg_manager(), 'version': HELPER_VERSION})
     inp = sys.stdin.buffer
     while True:
         line = inp.readline()

@@ -1,11 +1,9 @@
-"""Drives roothelper.py over its pipe exactly like the app does (BOOT + length-prefixed source + JSON lines).
+"""Drives roothelper.py over its pipe exactly like the app does since 1.2.0: the helper is started as a fixed program
+(python3 -I roothelper.py, like pkexec /usr/libexec/cybershield-root-helper) and spoken to with JSON lines. No code is piped in.
 Run it inside 'unshare -rn' to give the helper a private network namespace where it is 'root'."""
 import json, os, subprocess, sys
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
-from cybershield.root import BOOT
-src = open(os.path.join(os.path.dirname(__file__), '..', 'cybershield', 'roothelper.py'), 'rb').read()
-p = subprocess.Popen([sys.executable, '-u', '-c', BOOT], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-p.stdin.write(b'%d\n' % len(src) + src); p.stdin.flush()
+helper = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'cybershield', 'roothelper.py')
+p = subprocess.Popen([sys.executable, '-I', helper], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=dict(os.environ, CYBERSHIELD_HELPER_TEST='1'))
 print('ready:', p.stdout.readline().decode().strip())
 n = 0
 def call(action, args=None):
@@ -38,5 +36,9 @@ print(subprocess.run(['/usr/sbin/nft', 'list', 'table', 'inet', 'cybershield_spl
 call('split_apply', {'mark': 51820, 'iface': 'bad name with spaces', 'ips': []})
 call('split_clear')
 call('dpkg_verify', {'paths': ['/usr/bin/ls', '/etc/hostname', 'relative/path']})
-call('move', {'src': '/etc/passwd', 'dst': '/tmp/x'})
+call('move', {'src': '/etc/passwd', 'dst': '/tmp/x'})          # removed in 1.2.0: must say "action not allowed"
+call('q_add', {'src': '/proc/self/environ'})                     # refused: never quarantine /proc, /sys, /dev, /run, /boot
+call('q_add', {'src': 'relative/path'})                          # refused: bad path
+call('q_restore', {'id': '../../etc/shadow'})                    # refused: bad quarantine id
+call('q_delete', {'id': '0123456789abcdef; rm -rf /'})           # refused: bad quarantine id
 p.stdin.close(); print('helper exit code after window closed:', p.wait(timeout=10))

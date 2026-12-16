@@ -1,4 +1,4 @@
-import argparse, json, subprocess, sys
+import argparse, json, os, subprocess, sys
 
 
 def main():
@@ -46,7 +46,7 @@ def main():
         if not clamav.available():
             print('ClamAV not installed'); return 2
         r = subprocess.run(clamav.scan_args([a.scan]), capture_output=True, text=True)
-        hits = [h for h in (clamav.parse_line(l) for l in r.stdout.splitlines()) if h]
+        hits = [h for h in (clamav.parse_line(l, [os.path.abspath(a.scan)]) for l in r.stdout.splitlines()) if h]
         out = {'code': r.returncode, 'found': hits, 'summary': clamav.parse_summary(r.stdout)}
         if a.quarantine:
             out['quarantined'] = [quarantine.add(p, s) for p, s in hits]

@@ -1,8 +1,18 @@
 # CyberShield Roadmap
 
+## Version 1.2: 16 December 2026
+
+CyberShield 1.2 is a security release: a full audit of the Linux and Windows versions, with every issue fixed, and optional Shared Threat Memory now on Windows too. [Download it here](https://github.com/venuspcs/cybershield/releases/tag/v1.2.0).
+
+- **Windows installs into Program Files.** The installer asks for admin rights once and puts CyberShield in `C:\Program Files\CyberShield`, where only administrators can change its files. Older per-user installs are removed automatically. A copy run from a user-writable folder such as Downloads keeps admin features off.
+- **Linux admin helper is a fixed, root-owned file.** It lives at `/usr/libexec/cybershield-root-helper`, and CyberShield checks its owner, permissions and checksum every time it starts.
+- **Safer quarantine on Linux.** Files that need root go into a root-only quarantine, and restore and delete work by ID only.
+- **Hardening everywhere.** Python loads code only from the install folder, Windows tools run only from System32, Meko connections are HTTPS only and never follow redirects, and the Meko API key stays in a file only you can read.
+- **Shared Threat Memory on Windows.** The optional Meko Shared Threat Memory, still off by default, now works on Windows too, with its own Threat Memory tab and Decision Traces.
+
 ## Version 1.1: 16 December 2026
 
-CyberShield 1.1 adds optional **Shared Threat Memory**. The source is on `main`; installers and Flatpaks for 1.1.0 will be posted on the [releases page](https://github.com/venuspcs/cybershield/releases).
+CyberShield 1.1 adds optional **Shared Threat Memory**. It arrived on GNU/Linux in 1.1.0 and on Windows in 1.2.0.
 
 - **Remember the attacker:** four detector agents (firewall, intrusion detection, malware and Link Guard) save the risk signals they see, and confirmed attackers become patterns.
 - **Cross-machine defense:** with the optional Meko Shared Threat Memory turned on, all your CyberShield computers share one memory, so an attacker who probes one machine is caught early on the next.

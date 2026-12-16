@@ -1,5 +1,5 @@
 """Microsoft Defender (built into Windows): status, definition updates, scans, threats and its quarantine."""
-import glob, os, re
+import glob, ntpath, os, re
 from . import winhost as H
 
 
@@ -65,7 +65,18 @@ def scan_args(kind, path=''):
         return [exe, '-Scan', '-ScanType', '1']
     if kind == 'full':
         return [exe, '-Scan', '-ScanType', '2']
-    return [exe, '-Scan', '-ScanType', '3', '-File', path]
+    return [exe, '-Scan', '-ScanType', '3', '-File', safe_path(path)]
+
+
+def safe_path(path):
+    """A custom-scan target is always a full, existing-style Windows path (C:\\... or \\\\server\\share): never something that
+    starts with '-' or '/', which MpCmdRun would read as another option, and never quotes or control characters."""
+    p = str(path or '')
+    if not ntpath.isabs(p):
+        p = os.path.abspath(p)
+    if not re.match(r'^([A-Za-z]:\\|\\\\[^\\])', p) or re.search(r'[\x00-\x1f"]', p) or len(p) > 32000:
+        raise ValueError('bad scan path')
+    return p
 
 
 def parse_scan(text):
@@ -134,10 +145,15 @@ def quarantine_list():
     return out
 
 
+NAME_OK = re.compile(r'^[A-Za-z0-9][A-Za-z0-9 :/._!@#()+-]{0,200}$')
+
+
 def restore(name, path=''):
+    if not NAME_OK.match(str(name or '')):
+        raise ValueError('bad threat name')
     args = [mpcmdrun(), '-Restore', '-Name', name]
     if path:
-        args += ['-FilePath', path]
+        args += ['-FilePath', safe_path(path)]
     r = H.run(args, timeout=180)
     if r.rc != 0:
         raise RuntimeError((r.out + r.err).strip()[:300] or 'restore failed')

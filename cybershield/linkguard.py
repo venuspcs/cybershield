@@ -45,13 +45,29 @@ def desktop_path(desktop_id):
     return host.run(['sh', '-c', FIND, 'sh', desktop_id], timeout=15).out.strip()
 
 
+def safe_url(url):
+    """Only plain web links ever reach the browser: http/https with a host, no spaces or control characters, and never
+    something that starts with '-' (which a browser or gio would read as a command-line option)."""
+    from urllib.parse import urlsplit
+    u = str(url or '').strip()
+    if not u or len(u) > 8192 or u.startswith('-') or re.search(r'[\x00-\x20\x7f]', u):
+        return False
+    try:
+        p = urlsplit(u)
+    except ValueError:
+        return False
+    return p.scheme.lower() in ('http', 'https') and bool(p.hostname)
+
+
 def open_in_browser(url):
+    if not safe_url(url):
+        raise RuntimeError('CyberShield only opens http and https web links.')
     b = S.load().get('real_browser') or ''
     if not b or b == HANDLER:
         raise RuntimeError('No real browser saved. Turn Link Guard off and on again in CyberShield.')
     p = desktop_path(b)
     if p and host.which('gio'):
-        r = host.run(['gio', 'launch', p, url], timeout=30)
+        r = host.run(['gio', 'launch', '--', p, url], timeout=30)
         if r.ok:
             return
     if host.which('gtk-launch'):

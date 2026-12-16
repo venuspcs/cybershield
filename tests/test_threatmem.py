@@ -4,7 +4,7 @@ import json, os, stat, sys, tempfile, unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cybershield import meko, threatmem as T  # noqa: E402
 
-FAKE = 'mko_' + 'TESTKEY0123456789abcdef'
+FAKE = meko.KEY_PFX + 'TESTKEY0123456789abcdef'
 
 
 class FakeMeko:
@@ -60,7 +60,7 @@ class KeyTests(unittest.TestCase):
         meko.save_key(FAKE, p)
         self.assertEqual(stat.S_IMODE(os.stat(p).st_mode), 0o600)
         self.assertEqual(meko.read_key(p), FAKE)
-        self.assertNotIn('mko_', meko.mask(FAKE)); self.assertNotIn(FAKE[-4:], meko.mask(FAKE)); self.assertEqual(meko.redact('x ' + FAKE + ' y'), 'x mko_*** y')
+        self.assertNotIn(meko.KEY_PFX, meko.mask(FAKE)); self.assertNotIn(FAKE[-4:], meko.mask(FAKE)); self.assertEqual(meko.redact('x ' + FAKE + ' y'), 'x [hidden key] y')
         with self.assertRaises(ValueError):
             meko.save_key('not-a-key', p)
 

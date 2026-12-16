@@ -1,5 +1,5 @@
 """Virus and malware scanning with the computer's ClamAV (clamscan)."""
-import re
+import os, re
 from . import host, root, defs
 
 FOUND = re.compile(r'^(.*): (.+) FOUND$')
@@ -34,10 +34,28 @@ def update(on_line=None):
     return defs.summarize(d.get('out', ''), d.get('rc', 1))
 
 
-def parse_line(line):
-    """('path', 'Signature') for a detection line, else None."""
-    m = FOUND.match(line.strip())
-    return (m.group(1), m.group(2)) if m else None
+def parse_line(line, targets=None):
+    """('path', 'Signature') for a detection line, else None. With targets, a hit outside the scanned folders/files is
+    ignored: a file named 'x\n/etc/passwd: Eicar FOUND' would otherwise print a fake detection line for /etc/passwd and get
+    an innocent system file quarantined."""
+    m = FOUND.match(line.strip('\r\n'))
+    if not m:
+        return None
+    path, sig = m.group(1), m.group(2)
+    if targets is not None and not within(path, targets):
+        return None
+    return (path, sig)
+
+
+def within(path, targets):
+    p = os.path.normpath(path)
+    if not os.path.isabs(p):
+        return False
+    for t in targets:
+        t = os.path.normpath(t)
+        if p == t or p.startswith(t.rstrip('/') + '/'):
+            return True
+    return False
 
 
 def parse_summary(text):

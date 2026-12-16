@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- CyberShield root helper. Installed root-owned by CyberShield; asks for the administrator password every time
+     (auth_admin, never "keep"), so no other program can reuse a recent sign-in to start the helper. -->
+<policyconfig>
+  <vendor>Veteran Prepper</vendor>
+  <vendor_url>https://github.com/venuspcs/cybershield</vendor_url>
+  <action id="io.github.venuspcs.cybershield.root-helper">
+    <description>Start CyberShield's protection service</description>
+    <message>CyberShield needs your password once to run its protection service (firewall, virus definitions, rootkit checks, VPN).</message>
+    <icon_name>io.github.venuspcs.CyberShield</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/cybershield-root-helper</annotate>
+  </action>
+</policyconfig>

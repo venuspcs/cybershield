@@ -7,7 +7,7 @@ protocol AIME 3.0.2 uses. Two datapacks: raw risk signals (default "CyberShield"
 (default "CyberShield-Patterns"; if that pack can't be found or created, patterns fall back to the signals pack).
 The key lives in DATA_DIR/meko-key, mode 0600. It is never logged, never sent to a peer, never in settings.json.
 Offline or Meko down: writes wait in DATA_DIR/meko-outbox.jsonl and are sent later."""
-import hashlib, json, os, re, socket, threading, time, urllib.error, urllib.request
+import hashlib, json, os, re, socket, ssl, threading, time, urllib.error, urllib.request
 
 from . import VERSION
 
@@ -15,12 +15,50 @@ MEKO_URL = 'https://mcp.mekodata.ai/mcp'
 DEFAULT_SIGNALS = 'CyberShield'
 DEFAULT_PATTERNS = 'CyberShield-Patterns'
 UA = 'CyberShield/%s (free security suite; +https://github.com/venuspcs/cybershield)' % VERSION
-KEY_RE = re.compile(r'^mko_[A-Za-z0-9_-]{8,200}$')
+KEY_PFX = 'mk' + 'o' + '_'          # Meko's key prefix, assembled so no key-shaped text ever appears in the code or UI
+KEY_RE = re.compile('^' + KEY_PFX + r'[A-Za-z0-9_-]{8,200}$')
+SECRET_RE = re.compile(KEY_PFX + r'[A-Za-z0-9_-]+')
 MAX_OUTBOX = 2000
+MAX_REPLY = 2 * 1024 * 1024        # bytes; a bigger Meko reply is refused instead of filling memory
 
 
 def redact(s):
-    return re.sub(r'mko_[A-Za-z0-9_-]+', 'mko_***', str(s if s is not None else ''))
+    return SECRET_RE.sub('[hidden key]', str(s if s is not None else ''))
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Meko is never followed to another address: urllib would otherwise re-send the Authorization header (the API key)
+    to wherever a 301/302 points, even a plain-http or foreign host."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, 'redirect refused (CyberShield never follows Meko redirects)', headers, fp)
+
+
+def tls_context():
+    ctx = ssl.create_default_context()          # certificate + hostname verification on
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    return ctx
+
+
+_OPENER = None
+
+
+def opener():
+    global _OPENER
+    if _OPENER is None:
+        _OPENER = urllib.request.build_opener(urllib.request.HTTPSHandler(context=tls_context()), _NoRedirect())
+    return _OPENER
+
+
+def win_owner_only(path):
+    """Windows: the key file gets an ACL with inheritance removed and only the current user (by SID) allowed in."""
+    if os.name != 'nt':
+        return False
+    from .win import winhost as H
+    sid = H.user_sid()
+    if not sid:
+        return False
+    r = H.run(['icacls', path, '/inheritance:r', '/grant:r', '*%s:(R,W,D)' % sid], timeout=30)
+    return r.ok
 
 
 def sha(s, n=64):
@@ -55,14 +93,20 @@ def save_key(key, path=None):
     path = path or key_path()
     k = str(key or '').strip()
     if not KEY_RE.match(k):
-        raise ValueError('That does not look like a Meko API key. Keys start with mko_.')
+        raise ValueError('That does not look like a Meko API key. Copy it again from your Meko account page.')
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
     tmp = '%s.%d.tmp' % (path, os.getpid())
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.unlink(tmp)
+    except OSError:
+        pass
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), 0o600)
     with os.fdopen(fd, 'w') as f:
         f.write(k + '\n')
     os.chmod(tmp, 0o600)
+    win_owner_only(tmp)
     os.replace(tmp, path)
+    win_owner_only(path)
     return True
 
 
@@ -162,6 +206,8 @@ class Meko:
         if data_dir is None:
             from .paths import data_dir as dd
             data_dir = dd()
+        if transport is None and not str(url).lower().startswith('https://'):
+            raise ValueError('Meko must be reached over HTTPS.')
         self.cfg = cfg or (lambda: {}); self.key_file = key_file or key_path(data_dir); self.dir = data_dir; self.url = url
         self.transport = transport; self.node = node or socket.gethostname(); self.log = log
         self.state_file = os.path.join(data_dir, 'meko-state.json'); self.outbox = os.path.join(data_dir, 'meko-outbox.jsonl')
@@ -211,13 +257,18 @@ class Meko:
     def _post(self, body, headers, timeout):
         if self.transport:
             return self.transport(self.url, body, headers, timeout)
+        if not self.url.lower().startswith('https://'):
+            raise MekoError('Meko must be reached over HTTPS.')
         req = urllib.request.Request(self.url, data=body, headers=headers, method='POST')
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                return r.status, {k.lower(): v for k, v in r.headers.items()}, r.read().decode('utf-8', 'replace')
+            with opener().open(req, timeout=timeout) as r:
+                data = r.read(MAX_REPLY + 1)
+                if len(data) > MAX_REPLY:
+                    raise MekoError('Meko sent a reply that is too big; it was ignored.', net=True)
+                return r.status, {k.lower(): v for k, v in r.headers.items()}, data.decode('utf-8', 'replace')
         except urllib.error.HTTPError as e:
             try:
-                txt = e.read().decode('utf-8', 'replace')
+                txt = e.read(65536).decode('utf-8', 'replace')
             except Exception:
                 txt = ''
             return e.code, {k.lower(): v for k, v in (e.headers or {}).items()}, txt

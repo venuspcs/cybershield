@@ -29,7 +29,8 @@ WHAT = {
     'ssh_fail': 'failed SSH login', 'ssh_success': 'successful SSH login', 'port_scan': 'port scan', 'conn_probe': 'single blocked connection',
     'auth_fail': 'failed account sign-in', 'password_reset': 'password-reset request', 'mfa_denied': 'denied sign-in approval (MFA push)',
     'new_device': 'sign-in from a new device', 'session_established': 'account session opened from a new device', 'link_click': 'clicked link',
-    'download': 'download', 'exec': 'program started from a download', 'malware_found': 'malware found by ClamAV', 'lookup': 'manual lookup',
+    'download': 'download', 'exec': 'program started from a download', 'malware_found': 'malware found by the virus scanner', 'lookup': 'manual lookup',
+    'autorun': 'suspicious startup entry',
 }
 
 
@@ -121,6 +122,8 @@ def severity(ev):
         return 0.95 if ev.get('known_bad') else 0.30 if ev.get('unknown') else 0.0
     if t == 'malware_found':
         return 0.95
+    if t == 'autorun':
+        return 0.35 if ev.get('high') else 0.15
     return 0.0
 
 

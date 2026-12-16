@@ -41,12 +41,18 @@ def proton_app():
     return ''
 
 
+_CONF_OK = set()
+
+
 def conf_dir():
-    """Admin-only folder for server files (they hold private keys)."""
+    """Admin-only folder for server files (they hold WireGuard private keys). Ordinary users can create folders in ProgramData,
+    so before 1.2.0 a folder made in advance by malware kept its open permissions (the lock-down only ran for new folders).
+    Now the owner and permissions are reset once per session and junctions/symlinks are refused."""
     d = os.path.join(H.program_data(), 'VeteranPrepper', 'CyberShield', 'vpn')
-    if not os.path.isdir(d):
-        os.makedirs(d, exist_ok=True)
-        H.run(['icacls', d, '/inheritance:r', '/grant:r', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-18:(OI)(CI)F'], timeout=30)
+    if d not in _CONF_OK or not os.path.isdir(d) or H.is_reparse(d):
+        if not H.is_admin():
+            raise RuntimeError('The VPN server files are kept in an admin-only folder: ' + H.NEEDS_ADMIN)
+        H.secure_admin_dir(d); _CONF_OK.add(d)
     return d
 
 
@@ -64,7 +70,7 @@ def connections():
     names = set()
     try:
         names = {f[:-5] for f in os.listdir(conf_dir()) if f.endswith('.conf') and not f.endswith('.active.conf')}
-    except OSError:
+    except (OSError, RuntimeError):
         pass
     names |= set(svc)
     out = []
@@ -100,7 +106,10 @@ def import_conf(path, country=None):
     while name in existing:
         name = '%s-%d' % (base[:27], i); i += 1
     dst = os.path.join(conf_dir(), name + '.conf')
-    with open(dst, 'w', newline='\n') as f:
+    if not NAME_RE.match(name):
+        raise ValueError('bad server name')
+    fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w', newline='\n') as f:
         f.write(_fix_text(text))
     set_meta(name, country=cc, free=free, num=num, endpoint=ep)
     return name, label_for(name)
@@ -208,7 +217,9 @@ def up(name, split=None):
 def down(name):
     if not NAME_RE.match(name):
         raise ValueError('bad server name')
-    r = H.run([wireguard_exe() or 'wireguard.exe', '/uninstalltunnelservice', name], timeout=30)
+    if not wireguard_exe():
+        raise RuntimeError('WireGuard for Windows is not installed.')
+    r = H.run([wireguard_exe(), '/uninstalltunnelservice', name], timeout=30)
     if not r.ok and _services().get(name):
         raise RuntimeError((r.out + r.err).strip() or 'could not disconnect')
 

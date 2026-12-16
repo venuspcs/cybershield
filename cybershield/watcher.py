@@ -303,7 +303,7 @@ class Watcher(QObject):
     def scan_done(self, p, code):
         kind, target, started = p.property('cs')
         out = bytes(p.readAll()).decode('utf-8', 'replace')
-        hits = [h for h in (clamav.parse_line(l) for l in out.splitlines()) if h]
+        hits = [h for h in (clamav.parse_line(l, [target]) for l in out.splitlines()) if h]
         q = 0
         for path, sig in hits[:5]:
             try:

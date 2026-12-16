@@ -2,19 +2,20 @@
 tools underneath are Windows' own: Microsoft Defender, Windows Firewall, the Security event log, a startup/rootkit check
 and WireGuard for Windows. One UAC prompt at launch (the Windows version of the single sign-in): CyberShield restarts
 itself with admin rights once; if the prompt is declined it keeps running with admin features switched off."""
-import os, sys, time
+import html, os, sys, time
 from PyQt6.QtCore import Qt, QTimer, QFileSystemWatcher
 from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLineEdit, QMessageBox, QPlainTextEdit,
                              QProgressBar, QVBoxLayout, QWidget)
 from . import gui as G
-from . import APP_NAME, APP_ID, settings as S, reports, risk, linkcheck
+from . import APP_NAME, APP_ID, settings as S, reports, risk, linkcheck, threatmem
 from .paths import data_dir, downloads_dir
-from .win import winhost as H, defender, winfw, winevents, autoruns, wgvpn
+from .win import winhost as H, defender, winfw, winevents, autoruns, wgvpn, wintm
 from .gui import label, box, table, fill, sec, hrow, button, open_url, qss, COLORS, RISK_COLORS
 
 G.vpn = wgvpn          # the shared VPN tab drives WireGuard for Windows here
 ADMIN_OFF_WIN = ('Admin features are off because the Windows prompt at launch was declined. Close CyberShield and open it again, '
                  'then answer Yes to "Do you want to allow this app to make changes".')
+UNSAFE_FOLDER = ''     # set by run() when the program's folder is writable by ordinary users (admin rights are then never requested)
 
 
 def rt_log(text):
@@ -33,13 +34,13 @@ class WinWindow(G.Window):
 
     def builders(self):
         return [self.build_about, self.w_status, self.w_scan, self.w_quarantine, self.w_reports, self.w_firewall, self.w_intrusion,
-                self.w_rootkit, self.w_vpn, self.w_realtime, self.w_settings]
+                self.w_rootkit, self.w_vpn, self.w_realtime, self.build_threatmem, self.w_settings]
 
     # ---------- admin (one UAC prompt at launch) ----------
     def need_admin(self):
         if H.is_admin():
             return True
-        self.err('Admin features', ADMIN_OFF_WIN)
+        self.err('Admin features', H.UNSAFE_FOLDER_NOTE % UNSAFE_FOLDER if UNSAFE_FOLDER else ADMIN_OFF_WIN)
         return False
 
     def start_admin(self):
@@ -47,8 +48,13 @@ class WinWindow(G.Window):
 
     def after_admin(self):
         adm = H.is_admin()
-        self.adm_label.setText('\u2714 Running with admin rights for this session (no more prompts needed).' if adm else
+        self.adm_label.setText(('\u26a0 Running with admin rights, but ' + UNSAFE_FOLDER + ' Install CyberShield with the setup program (it goes into '
+                                'C:\\Program Files\\CyberShield) and open it from the Start menu.') if UNSAFE_FOLDER and adm else
+                               ('\u26a0 ' + H.UNSAFE_FOLDER_NOTE % UNSAFE_FOLDER) if UNSAFE_FOLDER else
+                               '\u2714 Running with admin rights for this session (no more prompts needed).' if adm else
                                ('Admin rights: off (preview mode).' if self.shot else '\u26a0 ' + ADMIN_OFF_WIN))
+        if UNSAFE_FOLDER and not adm and not self.shot:
+            QTimer.singleShot(800, lambda: QMessageBox.warning(self, 'CyberShield: admin features off', H.UNSAFE_FOLDER_NOTE % UNSAFE_FOLDER))
         self.refresh_status()
         if not self.shot:
             self.ids_timer = QTimer(self); self.ids_timer.timeout.connect(self.auto_block); self.ids_timer.start(5 * 60 * 1000)
@@ -372,19 +378,43 @@ class WinWindow(G.Window):
             self.fw_change('block_ip', self.ids_rows[rows[0]]['ip'])
 
     def auto_block(self):
-        if not (H.is_admin() and self.s.get('auto_block', True)):
+        """Every 5 minutes while open (admin): local rule (10+ wrong passwords in an hour = blocked), plus Shared Threat Memory:
+        failed sign-ins and Defender detections go into threatmem; an address other machines already saw attacking is blocked
+        here too (cross-machine block) when automatic blocking is on."""
+        if not H.is_admin():
             return
+        auto = bool(self.s.get('auto_block', True))
+        if not hasattr(self, 'tm_seen'):
+            self.tm_seen = set(); self.tm_login_seen = {}
         def work():
-            lg = winevents.failed_logins(1); done = winfw.blocked_ips(); new = []
+            lg = winevents.failed_logins(1); done = winfw.blocked_ips(); new = []; cross = []
+            if auto:
+                for e in lg['by_ip']:
+                    if e['tries'] >= 10 and e['ip'] not in done:
+                        winfw.change('block_ip', e['ip']); new.append(e['ip'])
+            # only attempts not fed to the memory yet (the 1-hour window is read again every 5 minutes)
+            fresh = []
             for e in lg['by_ip']:
-                if e['tries'] >= 10 and e['ip'] not in done:
-                    winfw.change('block_ip', e['ip']); new.append(e['ip'])
-            return new
-        def fin(new):
-            if isinstance(new, list) and new:
-                for ip in new:
-                    rt_log('Blocked %s (10+ wrong passwords in an hour)' % ip)
-                self.say('Blocked %d attacker address(es).' % len(new)); self.ids_load()
+                n = int(e['tries']) - self.tm_login_seen.get(e['ip'], 0)
+                self.tm_login_seen[e['ip']] = max(int(e['tries']), self.tm_login_seen.get(e['ip'], 0))
+                if n > 0:
+                    fresh.append(dict(e, tries=n))
+            _tr, cross = wintm.failed_logins(fresh, block=lambda ip: winfw.change('block_ip', ip), already=set(done) | set(new), can_block=auto)
+            try:
+                wintm.defender_detections(defender.recent_threats(1), seen=self.tm_seen)
+            except Exception:
+                pass
+            return new, cross
+        def fin(res):
+            if not isinstance(res, tuple):
+                return
+            new, cross = res
+            for ip in new:
+                rt_log('Blocked %s (10+ wrong passwords in an hour)' % ip)
+            for ip in cross:
+                rt_log('Blocked %s: Shared Threat Memory says your other machines already saw it attacking (see Threat Memory)' % ip)
+            if new or cross:
+                self.say('Blocked %d attacker address(es).' % (len(new) + len(cross))); self.ids_load()
         self.bg(work, fin)
 
     def lock_on(self):
@@ -409,6 +439,7 @@ class WinWindow(G.Window):
             if isinstance(rows, Exception):
                 self.rk_state.setText('Could not finish: %s' % rows); return
             self.rk_show('startup check', rows)
+            self.bg(lambda: wintm.autoruns(rows), lambda _r: None)     # Shared Threat Memory (local only unless Meko is on)
         self.bg(autoruns.check, done)
 
     def rk_show(self, tool, rows):
@@ -484,8 +515,12 @@ class WinWindow(G.Window):
             p = os.path.join(d, n)
             if os.path.isfile(p):
                 def work(p=p):
+                    digest = wintm.file_sha256(p)
                     r = H.run(defender.scan_args('path', p), timeout=600)
-                    return defender.parse_scan(r.out), r.rc
+                    cnt_hits = defender.parse_scan(r.out)
+                    if cnt_hits[0]:
+                        wintm.download(p, digest, cnt_hits[1] or [(p, 'malware')])
+                    return cnt_hits, r.rc
                 def fin(res, n=n):
                     if isinstance(res, Exception):
                         rt_log('could not check %s: %s' % (n, res)); return
@@ -506,11 +541,39 @@ class WinWindow(G.Window):
         f.addRow('Admin rights', label('yes (one prompt at launch)' if H.is_admin() else 'no: admin features are off this session'))
         f.addRow(label('Background protection: on Windows, Microsoft Defender protects in real time even when CyberShield is closed, so CyberShield does not '
                        'run in the background. Its extra checks (automatic blocking, Downloads re-check) run while the window is open.'))
+        f.addRow(self.meko_settings_box())
         self.add_tab(w, 'Settings')
+
+    # ---------- Check a link (+ Shared Threat Memory) ----------
+    def lc_check(self):
+        u = self.lc_in.text().strip()
+        if not u:
+            return
+        r = linkcheck.check(u)
+        self.show_link(r)
+        def work():
+            tr = wintm.link(r)
+            if tr and tr.get('action') == threatmem.BLOCK and tr.get('hits'):
+                return dict(r, level='bad', reasons=list(r['reasons']) + ['Shared threat memory: your other CyberShield machines already saw this site attack.'])
+            if tr and tr.get('action') == threatmem.WARN and tr.get('hits') and r['level'] == 'ok':
+                return dict(r, level='caution', reasons=list(r['reasons']) + ['Shared threat memory: this site showed up in earlier risk signals (risk %.2f).' % tr['risk']])
+            return None
+        self.bg(work, lambda r2: self.show_link(r2) if isinstance(r2, dict) else None)
+
+    def show_link(self, r):
+        lvl = r['level'] if r['level'] in ('ok', 'caution', 'bad') else 'caution'
+        col = {'ok': self.c['accent'], 'caution': self.c['warn'], 'bad': self.c['bad']}[lvl]
+        head = {'ok': '\u2714 No warning signs', 'caution': '\u26a0 Be careful', 'bad': '\u26a0 Looks dangerous: don\'t open it'}[lvl]
+        self.lc_out.setText('<b style="color:%s">%s</b> (%s)<ul>%s</ul>' % (col, head, html.escape(r['host'] or '?'),
+                                                                         ''.join('<li>%s</li>' % html.escape(x) for x in r['reasons'])))
 
 
 def run():
-    if not H.is_admin() and not os.environ.get('CYBERSHIELD_NO_ELEVATE'):
+    global UNSAFE_FOLDER
+    safe, why = H.app_dir_safe()
+    if not safe:
+        UNSAFE_FOLDER = why     # never ask for admin rights for files ordinary programs can change (warned in the window)
+    elif not H.is_admin() and not os.environ.get('CYBERSHIELD_NO_ELEVATE'):
         if H.relaunch_elevated([]):
             return 0            # the elevated copy takes over; one UAC prompt per session
     app = QApplication.instance() or QApplication(sys.argv)
