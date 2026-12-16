@@ -1,7 +1,9 @@
 import json, os
 from .paths import data_dir
 
-DEFAULTS = {'theme': 'normal', 'watch_downloads': True, 'auto_quarantine': True, 'close_to_tray': True}
+DEFAULTS = {'theme': 'normal', 'watch_downloads': True, 'auto_quarantine': True, 'close_to_tray': True,
+            # Meko Shared Threat Memory: off by default; with it off CyberShield makes no network calls
+            'meko_enabled': False, 'meko_signals_pack': 'CyberShield', 'meko_patterns_pack': 'CyberShield-Patterns', 'meko_patterns_create': True}
 
 
 def _file():

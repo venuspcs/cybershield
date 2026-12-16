@@ -1,5 +1,5 @@
 """CyberShield: a free security suite by Veteran Prepper (veteranprepper.org). GPL-3.0-or-later."""
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 BUILD_LABEL = ''
 APP_ID = 'io.github.venuspcs.CyberShield'
 APP_NAME = 'CyberShield'

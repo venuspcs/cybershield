@@ -19,7 +19,7 @@ finish-args:
   - --filesystem=/run/media
   - --filesystem=/mnt
   - --filesystem=xdg-config/autostart:create    # only for "Start background protection when I log in"
-  # no --share=network: CyberShield itself never goes online (signature updates are done by the computer's freshclam)
+  - --share=network   # 1.1.0: only used by the optional Meko Shared Threat Memory (off by default; when off CyberShield makes no network calls)
 modules:
   - name: pyqt6
     buildsystem: simple
@@ -50,4 +50,4 @@ modules:
     sources:
       - type: dir
         path: ..
-        skip: [flatpak/.flatpak-builder, flatpak/build-dir, flatpak/repo, .git, tests]
+        skip: [flatpak/.flatpak-builder, flatpak/build-dir, flatpak/repo, .git, tests, bench]

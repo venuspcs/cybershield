@@ -28,6 +28,24 @@ Checksums: [SHA256SUMS](https://github.com/venuspcs/cybershield/releases/downloa
 - **Status at a glance.** One score shows which protections are on, plus scan reports and scheduled scans.
 - **One-click setup.** CyberShield finds missing tools and installs them for you. It never removes other software to do it.
 
+## Shared Threat Memory (new in 1.1.0, optional)
+
+CyberShield remembers the attacker. Its detectors work as separate agents: **firewall_agent** (port scans), **ids_agent** (SSH and sign-in attempts), **malware_agent** (downloads and ClamAV hits) and **web_guard_agent** (Link Guard). Each one saves the **risk signals** it sees, tagged with the machine, the detector, the address, domain, file hash or account, the kind of signal, how serious it is and when it happened. Ordinary traffic is never saved.
+
+Before CyberShield allows something, asks for a step-up confirmation, or blocks it, it looks back for earlier signals and **confirmed attacker patterns** about the same address, domain, hash or account. That connects the dots: someone who scans your Rig and then guesses passwords on your Cyberdeck gets caught on the second machine, steps before they get in. When a multi-step attack or a repeat attacker is confirmed, it is promoted to a pattern, so the next time that attacker shows up anywhere it is stopped at the first step.
+
+Every decision gets a plain-English **Decision Trace**: which detector fired, which earlier signals and patterns were found (with their scores and where they came from), how the risk added up past the line, and why CyberShield acted. Read them in the **Threat Memory** tab.
+
+- **Off by default.** With Meko off, this memory stays on your computer and CyberShield makes no network calls at all.
+- **Meko mode.** Turn it on in **Settings > Meko Shared Threat Memory** with your own [Meko](https://mekodata.ai) API key, and all your computers share one memory. Signals go to one datapack (default **CyberShield**) and confirmed patterns to a second one (default **CyberShield-Patterns**; if that one can't be made, patterns stay in the first). Decision traces are saved to Meko too.
+- **Your key stays private.** It is masked on screen, kept in its own file that only you can read (mode 600), never written to logs or settings, and never shared.
+- **Offline-safe.** If Meko can't be reached, signals wait in a private outbox and are sent later.
+
+**ContextCon Challenge 3 benchmark.** bench/challenge3.py builds a 1,684-event, 48-hour stream across four machines with 17 planted multi-step attacks mixed into everyday traffic, then runs the detectors with no shared memory and with shared memory:
+
+    python3 bench/challenge3.py                 # offline: no shared memory vs shared memory (in-process stand-in for Meko)
+    python3 bench/challenge3.py --live-meko     # adds a run against the real Meko datapacks
+
 ## Install
 
 ### Windows

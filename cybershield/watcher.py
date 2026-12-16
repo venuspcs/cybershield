@@ -11,10 +11,11 @@ try:
 except ImportError:      # Windows: no background watcher there
     fcntl = None
 from collections import defaultdict, deque
-from PyQt6.QtCore import QObject, QProcess, QTimer, QFileSystemWatcher
+from PyQt6.QtCore import QObject, QProcess, QTimer, QFileSystemWatcher, pyqtSignal
 from PyQt6.QtGui import QIcon, QAction
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
-from . import APP_NAME, host, clamav, quarantine, intrusion, reports, vpn, settings as S
+import hashlib, threading
+from . import APP_NAME, host, clamav, quarantine, intrusion, reports, vpn, threatmem, settings as S
 from .paths import data_dir, downloads_dir, asset
 
 TEMP_EXT = ('.part', '.crdownload', '.tmp', '.download', '.partial', '.!qb')
@@ -65,8 +66,11 @@ def next_due(sched, now=None):
 
 
 class Watcher(QObject):
+    tm_note = pyqtSignal(str, str, int)   # shared-threat-memory alerts from worker threads, shown on the GUI thread
+
     def __init__(self, app):
         super().__init__()
+        self.tm_note.connect(lambda text, key, every: self.notify(text, key=key or None, every=every))
         self.app = app; self.s = S.load(); self.paused_until = 0
         self.fails = defaultdict(deque); self.told = {}; self.scan_q = deque(); self.scanning = None
         self.pending = {}; self.seen = set(); self.usb_seen = set(); self.ports_base = None
@@ -92,6 +96,24 @@ class Watcher(QObject):
         # schedule
         self.st = QTimer(self); self.st.setSingleShot(True); self.st.timeout.connect(self.scheduled); self.arm_schedule()
         rt_log('background protection started')
+
+    # ---------- shared threat memory (1.1.0) ----------
+    def threat(self, **ev):
+        """Hand one risk event to the Shared Threat Memory engine in a worker thread (Meko calls must never stall the tray)."""
+        def work():
+            tr = threatmem.app_observe(**ev)
+            if tr.get('error'):
+                rt_log(tr['text']); return
+            if tr['action'] != threatmem.ALLOW:
+                rt_log('Shared threat memory: %s' % tr['summary'])
+            if tr['action'] == threatmem.BLOCK and (tr.get('cross_hosts') or tr.get('patterns')):
+                where = ', '.join(tr['cross_hosts']) if tr.get('cross_hosts') else 'a confirmed attacker pattern'
+                self.notify_later('Known attacker: %s was already seen on %s. Block it in CyberShield > Intrusion; the full decision trace is in '
+                                  'CyberShield > Threat Memory.' % (tr['entity'], where), key='tm' + str(tr['entity']), every=1800)
+        threading.Thread(target=work, daemon=True).start()
+
+    def notify_later(self, text, key=None, every=600):
+        self.tm_note.emit(text, key or '', int(every))
 
     # ---------- helpers ----------
     def notify(self, text, warn=True, key=None, every=600):
@@ -154,6 +176,8 @@ class Watcher(QObject):
             ip = m.group('ip')
             rt_log('SSH login: %s from %s' % (m.group('user'), ip))
             if ip not in ('127.0.0.1', '::1'):
+                self.threat(agent='ids_agent', type='ssh_success', ip=ip, account=m.group('user'))
+            if ip not in ('127.0.0.1', '::1'):
                 self.notify('Someone logged in over SSH as "%s" from %s. If that was not you, change your password now.' % (m.group('user'), ip), key='acc' + ip, every=60)
             return
         for p in intrusion.PATTERNS:
@@ -167,6 +191,7 @@ class Watcher(QObject):
                     q.popleft()
                 user = (m.groupdict().get('user') or '?')
                 rt_log('failed login from %s (user %s)' % (ip, user))
+                self.threat(agent='ids_agent', type='ssh_fail', ip=ip, account=user)
                 if len(q) >= intrusion.ATTACK_THRESHOLD:
                     f2b = host.run(['systemctl', 'is-active', 'fail2ban'], timeout=10).out.strip() == 'active'
                     self.notify('Attack: %d failed logins from %s in 10 minutes. %s' % (len(q), ip, 'fail2ban is blocking it.' if f2b else
@@ -280,6 +305,13 @@ class Watcher(QObject):
         out = bytes(p.readAll()).decode('utf-8', 'replace')
         hits = [h for h in (clamav.parse_line(l) for l in out.splitlines()) if h]
         q = 0
+        for path, sig in hits[:5]:
+            try:
+                with open(path, 'rb') as fh:
+                    digest = hashlib.sha256(fh.read(64 * 1024 * 1024)).hexdigest()
+            except OSError:
+                digest = ''
+            self.threat(agent='malware_agent', type='malware_found', hash=digest or None, known_bad=True, signature=sig)
         if hits and self.s.get('auto_quarantine', True):
             for path, sig in hits:
                 try:
