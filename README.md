@@ -6,7 +6,11 @@ CyberShield puts antivirus scanning, a firewall you can actually read, break-in 
 
 ![CyberShield on Windows: Status](docs/screenshots/windows-status.png)
 
-## Download CyberShield 1.0.0
+**New in CyberShield 1.1.0: Shared Threat Memory.** CyberShield now remembers the attacker. When one of your computers spots suspicious activity, your other CyberShield computers can remember it too, so repeat attackers get stopped before they finish a multi-step attack, and every alert and block comes with a plain-English explanation of why.
+
+## Download
+
+CyberShield 1.1.0 is live as source code on this repository's `main` branch. The latest ready-to-install downloads are still the **1.0.0** files below; 1.1.0 installers and Flatpaks will be posted on the [releases page](https://github.com/venuspcs/cybershield/releases) when they are built.
 
 | Your computer | Download |
 |---|---|
@@ -45,6 +49,20 @@ Every decision gets a plain-English **Decision Trace**: which detector fired, wh
 
     python3 bench/challenge3.py                 # offline: no shared memory vs shared memory (in-process stand-in for Meko)
     python3 bench/challenge3.py --live-meko     # adds a run against the real Meko datapacks
+
+**Live Meko results** (1,684 events over 48 simulated hours, 4 machines, 17 planted attack campaigns):
+
+| | No shared memory | Shared Threat Memory (live Meko) |
+|---|---|---|
+| Attacks stopped | 2 of 17 | **17 of 17** |
+| Attacks that completed | 15 | **0** |
+| Caught at least 1 step early | 2 | **13** (2.06 steps early on average) |
+| False-positive blocks | 0 | **0** |
+| Decisions that used another machine's signals | 0 | **93** |
+| Attacker patterns promoted | 2 | **17** |
+| Decision Traces saved | 0 | **73** |
+
+![CyberShield Threat Memory tab with shared signals and a plain-English Decision Trace](docs/screenshots/threat-memory.png)
 
 ## Install
 

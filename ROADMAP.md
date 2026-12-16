@@ -1,5 +1,13 @@
 # CyberShield Roadmap
 
+## Version 1.1: 16 December 2026
+
+CyberShield 1.1 adds optional **Shared Threat Memory**. The source is on `main`; installers and Flatpaks for 1.1.0 will be posted on the [releases page](https://github.com/venuspcs/cybershield/releases).
+
+- **Remember the attacker:** four detector agents (firewall, intrusion detection, malware and Link Guard) save the risk signals they see, and confirmed attackers become patterns.
+- **Cross-machine defense:** with the optional Meko Shared Threat Memory turned on, all your CyberShield computers share one memory, so an attacker who probes one machine is caught early on the next.
+- **Plain-English Decision Traces** for every alert and block, and an offline outbox that sends waiting signals once a disconnected computer reconnects.
+
 ## Version 1.0: released 15 December 2026
 
 CyberShield 1.0 is out for GNU/Linux and Windows, on both x86-64 and ARM64. Windows and ARM64 were planned for later, but they shipped with 1.0. [Download it here](https://github.com/venuspcs/cybershield/releases/tag/v1.0.0).

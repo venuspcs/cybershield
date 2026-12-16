@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CyberShield 1.0: free security for GNU/Linux and Windows</title>
-<meta name="description" content="CyberShield: one free app for malware scanning, a plain-language firewall, break-in alerts, rootkit checks and Proton VPN free. GNU/Linux and Windows, x86-64 and ARM64.">
+<title>CyberShield 1.1: free security for GNU/Linux and Windows</title>
+<meta name="description" content="CyberShield 1.1: one free app for malware scanning, a plain-language firewall, break-in alerts, rootkit checks, Proton VPN free and optional Shared Threat Memory that remembers the attacker across your computers.">
 <link rel="icon" href="screenshots/icon.png">
 <style>
 :root{--bg:#070b0d;--panel:#0d1417;--line:#14c8a8;--acc:#14e0b8;--text:#e8f4f1;--dim:#9db3ae;--gold:#ffb000}
@@ -21,6 +21,8 @@ h1{font-size:2.6rem;margin:.3em 0 .1em}h2{color:var(--acc);margin-top:2.2em}.tag
 .donbox{border:4px solid var(--gold);border-radius:12px;padding:18px;text-align:center;margin:30px 0;background:var(--panel)}
 .feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}.feat div{background:var(--panel);border-radius:10px;padding:14px;border-left:3px solid var(--acc)}
 .shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}.shots figure{margin:0}.shots img{width:100%;border:1px solid #1f2d31;border-radius:8px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:18px 0}
+.stats div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;text-align:center}.stats b{display:block;color:var(--gold);font-size:2rem}.stats span{color:var(--dim);font-size:.95rem}
 .shots figcaption{color:var(--dim);font-size:.9rem;text-align:center}
 pre{background:#030607;border:1px solid #1f2d31;border-radius:8px;padding:12px;overflow:auto;font-size:.9rem}
 footer{color:var(--dim);text-align:center;padding:40px 0 80px}
@@ -31,11 +33,12 @@ footer{color:var(--dim);text-align:center;padding:40px 0 80px}
 <div class="wrap">
 <header>
 <img src="screenshots/icon.png" alt="CyberShield shield logo">
-<h1>CyberShield 1.0</h1>
-<p class="tag">One free app that keeps your computer safe, in plain language. It scans for malware, explains your firewall, catches password guessers, checks for rootkits and gives you Proton VPN free. No account, no subscription, no tracking.</p>
+<h1>CyberShield 1.1</h1>
+<p class="tag">One free app that keeps your computer safe, in plain language. It scans for malware, explains your firewall, catches password guessers, checks for rootkits and gives you Proton VPN free. New in 1.1: Shared Threat Memory, so CyberShield remembers the attacker across all your computers. No account, no subscription, no tracking.</p>
 </header>
 
 <h2>Download</h2>
+<p>CyberShield 1.1.0 is live as source code on <a href="https://github.com/venuspcs/cybershield">GitHub</a>. The latest ready-to-install downloads are still the 1.0.0 files below; 1.1.0 installers and Flatpaks will be posted on the <a href="https://github.com/venuspcs/cybershield/releases">releases page</a> when they are built.</p>
 <div class="dl">
 <div class="card"><h3>Windows (x64)</h3><small>Most Intel and AMD PCs and laptops</small><br>
 <a class="btn main" href="https://github.com/venuspcs/cybershield/releases/download/v1.0.0/CyberShield-1.0.0-windows-x64-setup.exe">Download installer</a><a class="btn" href="https://github.com/venuspcs/cybershield/releases/download/v1.0.0/CyberShield-1.0.0-windows-x64.zip">Portable zip</a></div>
@@ -57,8 +60,29 @@ footer{color:var(--dim);text-align:center;padding:40px 0 80px}
 <div><b>Rootkit and startup check.</b> Every finding gets a risk level from Safe to High, with what it means and what to do next.</div>
 <div><b>Proton VPN free, built in.</b> Pick a country, use split tunneling, and check for IPv4, IPv6 and DNS leaks.</div>
 <div><b>One score.</b> The Status tab shows which protections are on, along with scan reports and scheduled scans.</div>
+<div><b>Shared Threat Memory (new in 1.1, optional).</b> CyberShield remembers the attacker, and with Meko turned on your other CyberShield computers remember it too, so repeat attackers are stopped before they finish.</div>
 <div><b>One-click setup.</b> CyberShield finds missing tools and installs them for you, and it never removes other software to do it.</div>
 </div>
+
+<h2>New in 1.1: Shared Threat Memory</h2>
+<p>CyberShield remembers the attacker. Four built-in detector agents (firewall, intrusion detection, malware and Link Guard) save the suspicious signals they see. Before CyberShield allows or blocks something, it looks back for earlier signals and confirmed attacker patterns about the same address, domain, file or account, so a multi-step attack gets caught before it finishes.</p>
+<div class="feat">
+<div><b>Cross-machine defense.</b> Turn on the optional Meko Shared Threat Memory in Settings, and when one of your computers spots suspicious activity, your other CyberShield computers remember it. An attacker who probes one machine is stopped early on the next.</div>
+<div><b>Plain-English Decision Traces.</b> Every alert and block shows a clear explanation of why CyberShield acted: which detector fired, what it remembered, and how the risk added up. Read them in the new Threat Memory tab.</div>
+<div><b>Off by default and private.</b> With Meko off, the memory stays on your computer and CyberShield makes no network calls at all. Your Meko API key is hidden on screen and kept in a private file only you can read.</div>
+<div><b>Works offline.</b> If a computer is disconnected, its signals wait in an outbox and are shared once it reconnects.</div>
+</div>
+<h3>Proven in a live benchmark</h3>
+<p>In the ContextCon Challenge 3 benchmark, &ldquo;Remember the Attacker&rdquo;, CyberShield faced 1,684 events over 48 simulated hours on 4 machines, with 17 planted attack campaigns:</p>
+<div class="stats">
+<div><b>17/17</b><span>attacks stopped (only 2 of 17 without shared memory)</span></div>
+<div><b>0</b><span>attacks completed (15 without shared memory)</span></div>
+<div><b>13</b><span>caught at least 1 step early, 2.06 steps early on average</span></div>
+<div><b>0</b><span>false positives</span></div>
+<div><b>93</b><span>decisions that used another machine&rsquo;s signals</span></div>
+<div><b>73</b><span>plain-English Decision Traces saved</span></div>
+</div>
+<div class="shots"><figure><img src="screenshots/threat-memory.png" alt="CyberShield Threat Memory tab with shared signals from several machines and a plain-English Decision Trace"><figcaption>Threat Memory: signals shared across machines, and a plain-English Decision Trace</figcaption></figure></div>
 
 <div class="donbox"><h3>&#10084; Keep CyberShield free</h3>
 <p>CyberShield is free and open source, built by one disabled Navy veteran with no company behind it. Every security test, bug fix and new feature costs real money in AI tools and test hardware. If it keeps your computer safe, please chip in. Even $3 keeps the next version coming.</p>
@@ -95,6 +119,7 @@ flatpak install --user ./CyberShield-1.0.0-aarch64.flatpak    # ARM64 / Raspberr
 <figure><img src="screenshots/windows-vpn.png" alt="Proton VPN free"><figcaption>Proton VPN free</figcaption></figure>
 <figure><img src="screenshots/linux-status.png" alt="GNU/Linux status"><figcaption>GNU/Linux: Status and one-click setup</figcaption></figure>
 <figure><img src="screenshots/windows-intrusion.png" alt="Intrusion alerts"><figcaption>Break-in alerts and open ports</figcaption></figure>
+<figure><img src="screenshots/threat-memory.png" alt="Threat Memory and Decision Traces"><figcaption>Threat Memory and Decision Traces (new in 1.1)</figcaption></figure>
 </div>
 <footer>CyberShield is free software under the GNU GPL v3 or later. Made by <a href="https://x.com/VeteranPrepper">Richard Colbert</a>, a disabled Navy veteran, at <a href="https://www.veteranprepper.org">veteranprepper.org</a>.</footer>
 </div>
