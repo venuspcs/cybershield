@@ -1,6 +1,6 @@
 """CyberShield window (PyQt6). AIME design: opens to About with the Donate section; Donate button always in the bottom right.
 The window never runs as root: one sign-in at launch starts the root helper (root.py) for the whole session."""
-import os, re, sys, threading, time
+import html, os, re, sys, threading, time
 from PyQt6.QtCore import Qt, QTimer, QUrl, QObject, QProcess, QFileSystemWatcher, pyqtSignal
 from PyQt6.QtGui import QDesktopServices, QIcon, QPixmap, QGuiApplication
 from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QF
 from PyQt6.QtCore import QTime
 from . import (APP_ID, APP_NAME, VERSION, BUILD_LABEL, DONATE_URL, SOURCE_URL, BUG_URL, SITE_URL, PROTON_DOWNLOADS_URL, PROTON_SIGNUP_URL,
                settings as S, host, root, clamav, quarantine, firewall, intrusion, rootkit, vpn, linkcheck, linkguard, components, autostart, reports, risk, watcher,
-               meko, threatmem)
+               threatfeed, threatmem)
 from .paths import asset, data_dir, downloads_dir
 from .sections import VerticalSection, scroll_vertical
 
@@ -1149,159 +1149,181 @@ class Window(QMainWindow):
         f.addRow(hrow(button('Start background protection now', lambda: (host.spawn_self(['--watch']), QTimer.singleShot(2500, self.refresh_status)))))
         f.addRow('App folder', label(data_dir()))
         f.addRow('Running inside', label('Flatpak sandbox (tools run on the computer through flatpak-spawn)' if host.in_flatpak() else 'directly on the computer'))
-        f.addRow(self.meko_settings_box())
+        f.addRow(self.tm_settings_box())
         self.add_tab(w, 'Settings')
 
 
-    # ---------- Shared Threat Memory (Meko, 1.1.0) ----------
+    # ---------- Threat Memory (engine 1.1.0; CyberShield Shared Threat Memory 1.4.0) ----------
     TM_INTRO = ('<b>Remember the attacker.</b> CyberShield\'s detectors (firewall_agent, ids_agent, malware_agent, web_guard_agent) save every '
                 '<b>risk signal</b> they see, and promote multi-step attacks and repeat attackers to <b>confirmed patterns</b>. Before each allow, '
-                'step-up warning or block they look back for earlier signals about the same address, domain, file hash or account, so an attacker '
-                'probing one machine is caught early on the next. Every decision gets a plain-English <b>Decision Trace</b> below.<br><br>'
-                'With <b>Meko Shared Threat Memory</b> off (the default) this memory stays on this computer and nothing leaves it. Turn it on in '
-                'Settings with your own Meko API key to share signals and patterns between all your computers. Benign traffic is never saved.')
+                'step-up warning or block they look back for earlier signals about the same address, domain, file hash or account. Every '
+                'decision gets a plain-English <b>Decision Trace</b> below.<br><br>'
+                'With <b>CyberShield Shared Threat Memory</b> off (the default) this memory stays on this computer and CyberShield makes no network '
+                'calls. Turn it on in Settings to also use the free community feed: threats that several independent CyberShield machines on '
+                'different networks reported, that passed the protected list and an AI review, and that are <b>digitally signed</b> so CyberShield can '
+                'prove nobody tampered with them. No account or key needed.')
 
     def build_threatmem(self):
         w = QWidget(); v = QVBoxLayout(w)
         v.addWidget(box(self.TM_INTRO, self.c['accent_dk']))
         self.tm_status = label('', rich=True); v.addWidget(self.tm_status)
-        self.tm_query = QLineEdit(); self.tm_query.setPlaceholderText('An address, domain, file hash (SHA-256) or account name')
-        v.addLayout(hrow(QLabel('Check shared memory for'), self.tm_query, button('Check', self.tm_lookup, 'Search shared threat memory (nothing is saved)'),
+        self.tm_query = QLineEdit(); self.tm_query.setPlaceholderText('An internet address, domain or file hash (SHA-256)')
+        v.addLayout(hrow(QLabel('Look up'), self.tm_query,
+                         button('Check', self.tm_lookup, 'Check this computer\'s memory and, when it is on, the signed community feed (nothing is reported)'),
                          button('Refresh', self.tm_refresh), stretch=False))
+        self.tm_feed_table = table(['Type', 'Verified threat', 'Confidence', 'Machines', 'Networks', 'Also listed by', 'Expires'])
+        self.tm_feed_table.itemSelectionChanged.connect(self.tm_show_feed)
+        v.addWidget(sec('threatmem.feed', self.tm_feed_table, 170, 'Verified community threats (signed)'))
         self.tm_table = table(['Time', 'Machine', 'Detector', 'What', 'Entity', 'Risk', 'Action'])
         self.tm_table.itemSelectionChanged.connect(self.tm_show)
-        v.addWidget(sec('threatmem.traces', self.tm_table, 220, 'Decision traces'))
-        self.tm_text = QPlainTextEdit(); self.tm_text.setReadOnly(True); self.tm_text.setPlaceholderText('Select a decision to read its trace.')
-        v.addWidget(sec('threatmem.trace', self.tm_text, 220, 'Decision trace'))
+        v.addWidget(sec('threatmem.traces', self.tm_table, 200, 'Decision traces'))
+        self.tm_text = QPlainTextEdit(); self.tm_text.setReadOnly(True); self.tm_text.setPlaceholderText('Select a decision or a threat to read its trace.')
+        v.addWidget(sec('threatmem.trace', self.tm_text, 200, 'Decision trace'))
         self.add_tab(w, 'Threat Memory')
-        self.tm_rows = []
+        self.tm_rows = []; self.tm_feed_rows = []
         QTimer.singleShot(400, self.tm_refresh)
 
     def tm_status_text(self):
-        st = meko.client().status()
-        on = st['enabled'] and st['has_key']
-        if not on:
-            head = '<b style="color:%s">Meko Shared Threat Memory: off</b> (local only; no network calls).' % self.c['dim']
-        else:
-            ok = st['ok'] is not False
-            head = '<b style="color:%s">%s Meko Shared Threat Memory: on</b> (signals: "%s", patterns: "%s"%s)' % (
-                self.c['accent'] if ok else self.c['warn'], '\u2714' if ok else '\u26a0', st['signals_pack'], st['patterns_pack'],
-                ', stored in the signals pack' if st.get('patterns_fallback') else '')
-        ls = st.get('last_search') or {}
-        bits = ['signals synced %d' % st['signals_synced'], 'patterns synced %d' % st['patterns_synced'], 'traces synced %d' % st['traces_synced'],
-                'signals recalled %d' % st['signals_recalled'], 'patterns recalled %d' % st['patterns_recalled'], 'Meko calls %d' % st['calls'],
-                'waiting offline %d' % st['queued']]
-        if st.get('tokens_saved'):
-            bits.append('tokens saved %d' % st['tokens_saved'])
-        tail = '<br>Last sync: %s' % ', '.join(bits)
-        if ls:
-            tail += '<br>Last search: "%s" found %d signal(s), %d pattern(s) in %d ms%s' % (ls.get('query', ''), ls.get('signals', 0), ls.get('patterns', 0), ls.get('ms', 0),
-                                                                                         (' (' + ls['error'] + ')') if ls.get('error') else '')
+        st = threatfeed.client().status()
+        if not st['enabled']:
+            return ('<b style="color:%s">CyberShield Shared Threat Memory: off</b> (memory on this computer only; no network calls).' % self.c['dim'])
+        sig = st.get('verified')
+        sig_txt = 'signatures verified' if sig else 'last signature check FAILED, nothing from it was used' if sig is False else 'not synced yet'
+        ok = st['ok'] is not False and sig is not False
+        head = '<b style="color:%s">%s CyberShield Shared Threat Memory: on</b> (%s; %d verified threat(s); signing key %s)' % (
+            self.c['accent'] if ok else self.c['warn'], '\u2714' if ok else '\u26a0', sig_txt, st['count'], st['fingerprint'][:16])
+        bits = ['last sync %s' % (time.strftime('%Y-%m-%d %H:%M', time.localtime(st['last_sync'])) if st['last_sync'] else 'never'),
+                'contributing anonymized signals: %s' % ('on' if st['contribute'] else 'off'), 'signals sent %d' % st['reports_sent'],
+                'lookups %d' % st['lookups']]
+        tail = '<br>' + ', '.join(bits)
         if st.get('last_error'):
-            tail += '<br><span style="color:%s">%s</span>' % (self.c['warn'], st['last_error'])
-        return head + (tail if on else '')
+            tail += '<br><span style="color:%s">%s</span>' % (self.c['warn'], html.escape(st['last_error']))
+        return head + tail
 
     def tm_refresh(self):
         self.tm_rows = threatmem.load_traces()
         fill(self.tm_table, [(time.strftime('%Y-%m-%d %H:%M', time.localtime(t['ts'])), t['host'], t['agent'], threatmem.WHAT.get(t['type'], t['type']),
                               t['entity'], '%.2f' % t['risk'], t['action']) for t in self.tm_rows],
              [self.c['bad'] if t['action'] == threatmem.BLOCK else self.c['warn'] if t['action'] == threatmem.WARN else None for t in self.tm_rows])
+        fc = threatfeed.client()
+        if fc.maybe_sync_async():                                  # on, and the saved feed is over an hour old
+            QTimer.singleShot(8000, self.tm_refresh)
+        self.tm_feed_rows = fc.verified_list() if fc.enabled() else []
+        fill(self.tm_feed_table, [({'ip': 'address', 'sha256': 'file', 'domain': 'domain'}[t['type']], t['indicator'], '%d%%' % round(t['confidence'] * 100),
+                                   str(t['source_count']), str(t['network_count']), t['corroborated_by'] or '-',
+                                   time.strftime('%Y-%m-%d', time.localtime(t['expires_at']))) for t in self.tm_feed_rows])
         txt = self.tm_status_text()
         self.tm_status.setText(txt)
-        if hasattr(self, 'mk_status'):
-            self.mk_status.setText(txt)
+        if hasattr(self, 'tm_set_status'):
+            self.tm_set_status.setText(txt)
 
     def tm_show(self):
         rows = sorted({i.row() for i in self.tm_table.selectedItems()})
         if rows and rows[0] < len(self.tm_rows):
             self.tm_text.setPlainText(self.tm_rows[rows[0]]['text'])
 
+    def tm_show_feed(self):
+        rows = sorted({i.row() for i in self.tm_feed_table.selectedItems()})
+        if rows and rows[0] < len(self.tm_feed_rows):
+            t = self.tm_feed_rows[rows[0]]
+            self.tm_text.setPlainText('%s %s (verified community threat; signature checked)\n\n%s' % (t['type'], t['indicator'], t['decision_trace']))
+
     def tm_lookup(self):
         q = self.tm_query.text().strip()
         if not q:
-            self.say('Type an address, domain, hash or account first.'); return
+            self.say('Type an address, domain or SHA-256 hash first.'); return
         ev = {'agent': 'web_guard_agent', 'type': 'lookup'}
-        try:
-            import ipaddress
-            ipaddress.ip_address(q); ev['ip'] = q
-        except ValueError:
-            if re.fullmatch(r'[0-9a-fA-F]{64}', q):
-                ev['hash'] = q.lower()
-            elif '.' in q:
-                ev['domain'] = re.sub(r'^[a-z]+://', '', q.lower()).split('/')[0]
-            else:
-                ev['account'] = q
-                ev['type'] = 'auth_fail'
-        self.say('Searching shared threat memory...')
+        g = threatfeed.guess(q)
+        if g and g[0] == 'ip':
+            ev['ip'] = g[1]
+        elif g and g[0] == 'sha256':
+            ev['hash'] = g[1]
+        elif g:
+            ev['domain'] = g[1]
+        else:
+            ev['account'] = q[:120]; ev['type'] = 'auth_fail'
+        fc = threatfeed.client()
+        self.say('Checking threat memory...')
         def work():
             import socket
             ev.update(ts=time.time(), host=socket.gethostname())
-            return threatmem.app_engine().observe(ev, persist=False)
-        def done(tr):
-            if isinstance(tr, Exception):
-                self.err('Threat Memory', tr); return
-            self.tm_text.setPlainText(tr['text']); self.tm_refresh(); self.say('Shared threat memory search done.')
+            tr = threatmem.app_engine().observe(ev, persist=False)
+            text = tr['text']
+            if fc.enabled() and g and not threatfeed.protected(*g):
+                try:
+                    res = fc.lookup(*g)
+                    text += ('\n\nCyberShield Shared Threat Memory (signed answer, signature verified):\nVerdict: %s\n%s' % (
+                        {'verified_threat': 'VERIFIED THREAT', 'not_listed': 'not listed', 'protected': 'protected (can never be listed)'}[res['verdict']],
+                        res['decision_trace']))
+                except threatfeed.FeedError as e:
+                    text += '\n\nCyberShield Shared Threat Memory: %s' % e
+            elif fc.enabled() and g:
+                text += '\n\nCyberShield Shared Threat Memory: this is on the protected list (home network, DNS resolvers, update servers, big sites), so the community feed can never list it.'
+            elif not fc.enabled():
+                text += '\n\nCyberShield Shared Threat Memory is off, so only this computer\'s memory was checked.'
+            return text
+        def done(text):
+            if isinstance(text, Exception):
+                self.err('Threat Memory', text); return
+            self.tm_text.setPlainText(text); self.tm_refresh(); self.say('Threat memory check done.')
         self.bg(work, done)
 
-    def meko_settings_box(self):
-        g = QGroupBox('Meko Shared Threat Memory'); f = QFormLayout(g)
-        f.addRow(label('Optional and off by default. When on, CyberShield shares risk signals and confirmed attacker patterns with your other computers '
-                       'through your own <a href="https://mekodata.ai">Meko</a> account, and saves each decision trace there. Benign traffic is never sent. '
+    def tm_settings_box(self):
+        g = QGroupBox('CyberShield Shared Threat Memory'); f = QFormLayout(g)
+        f.addRow(label('Optional and off by default. When on, CyberShield downloads the free community threat feed run by Veteran Prepper and checks every '
+                       'entry\'s <b>digital signature</b> before using it. A threat is only listed after several independent CyberShield machines on '
+                       'different networks reported it, it passed the protected list and an AI review. No account, no API key, no third party. '
                        'Off means CyberShield makes no network calls at all.', rich=True))
-        self.mk_on = QCheckBox('Turn on Meko Shared Threat Memory'); self.mk_on.setChecked(bool(self.s.get('meko_enabled')))
-        self.mk_on.toggled.connect(self.meko_toggle); f.addRow(self.mk_on)
-        self.mk_key = QLineEdit(); self.mk_key.setEchoMode(QLineEdit.EchoMode.Password)
-        k = meko.read_key()
-        self.mk_key.setPlaceholderText(meko.mask(k) + '  (key saved, hidden)' if k else 'Paste your Meko API key here')
-        f.addRow('Meko API key', hrow(self.mk_key, button('Save key', self.meko_save_key), button('Remove key', self.meko_clear_key), stretch=False))
-        self.mk_sig = QLineEdit(self.s.get('meko_signals_pack') or meko.DEFAULT_SIGNALS); self.mk_pat = QLineEdit(self.s.get('meko_patterns_pack') or meko.DEFAULT_PATTERNS)
-        self.mk_sig.editingFinished.connect(lambda: self.set_opt('meko_signals_pack', self.mk_sig.text().strip() or meko.DEFAULT_SIGNALS))
-        self.mk_pat.editingFinished.connect(lambda: self.set_opt('meko_patterns_pack', self.mk_pat.text().strip() or meko.DEFAULT_PATTERNS))
-        f.addRow('Risk signals datapack', self.mk_sig)
-        f.addRow('Confirmed patterns datapack', self.mk_pat)
-        f.addRow(label('If the patterns datapack can\'t be found or created, patterns are kept in the signals datapack instead.'))
-        f.addRow(hrow(button('Test connection', self.meko_test), button('Send waiting signals now', self.meko_flush)))
-        self.mk_status = label('', rich=True); f.addRow(self.mk_status)
-        QTimer.singleShot(500, lambda: self.mk_status.setText(self.tm_status_text()))
+        self.tm_on = QCheckBox('Enable CyberShield Shared Threat Memory'); self.tm_on.setChecked(self.s.get('tm_enabled') is True)
+        self.tm_on.toggled.connect(self.tm_toggle); f.addRow(self.tm_on)
+        self.tm_contrib = QCheckBox('Contribute anonymized threat signals'); self.tm_contrib.setChecked(self.s.get('tm_contribute') is True)
+        self.tm_contrib.setEnabled(self.s.get('tm_enabled') is True); self.tm_contrib.toggled.connect(self.tm_contrib_toggle); f.addRow(self.tm_contrib)
+        f.addRow(label('Contributing sends only an attacker\'s internet address, a malware file\'s SHA-256 or a look-alike phishing domain, with the kind of '
+                       'attack and a count, when this computer blocked it on its own. Never file names, user names, computer names, your own '
+                       'addresses or anything on your home network. One computer\'s report is never published by itself.'))
+        f.addRow(hrow(button('Test connection', self.tm_test), button('Sync verified feed now', self.tm_sync)))
+        self.tm_set_status = label('', rich=True); f.addRow(self.tm_set_status)
+        QTimer.singleShot(500, lambda: self.tm_set_status.setText(self.tm_status_text()))
         return g
 
-    def meko_toggle(self, on):
-        if on and not meko.read_key():
-            self.mk_on.blockSignals(True); self.mk_on.setChecked(False); self.mk_on.blockSignals(False)
-            self.err('Meko', 'Save your Meko API key first.'); return
-        self.set_opt('meko_enabled', bool(on)); self.tm_refresh()
-        self.say('Meko Shared Threat Memory is %s.' % ('on' if on else 'off; nothing leaves this computer'))
+    def tm_toggle(self, on):
+        self.set_opt('tm_enabled', bool(on))
+        if not on:
+            self.set_opt('tm_contribute', False); self.tm_contrib.setChecked(False)
+        self.tm_contrib.setEnabled(bool(on))
+        self.say('CyberShield Shared Threat Memory is %s.' % ('on' if on else 'off; nothing leaves this computer'))
+        if on:
+            self.tm_sync()
+        else:
+            self.tm_refresh()
 
-    def meko_save_key(self):
-        try:
-            meko.save_key(self.mk_key.text())
-        except ValueError as e:
-            self.err('Meko', e); return
-        k = meko.read_key(); self.mk_key.clear(); self.mk_key.setPlaceholderText(meko.mask(k) + '  (key saved, hidden)')
-        self.say('Meko key saved (only you can read the file).'); self.tm_refresh()
+    def tm_contrib_toggle(self, on):
+        self.set_opt('tm_contribute', bool(on) and self.s.get('tm_enabled') is True)
+        self.say('Contributing anonymized threat signals is %s.' % ('on' if on else 'off'))
+        self.tm_refresh()
 
-    def meko_clear_key(self):
-        meko.clear_key(); self.mk_key.setPlaceholderText('Paste your Meko API key here')
-        if self.mk_on.isChecked():
-            self.mk_on.setChecked(False)
-        self.say('Meko key removed.'); self.tm_refresh()
-
-    def meko_test(self):
-        if not meko.read_key():
-            self.err('Meko', 'Save your Meko API key first.'); return
-        self.say('Testing the Meko connection...')
+    def tm_test(self):
+        if not threatfeed.client().enabled():
+            self.say('Turn on CyberShield Shared Threat Memory first.'); return
+        self.say('Testing the threat feed connection...')
         def done(res):
             if isinstance(res, Exception):
-                self.mk_status.setText('<b style="color:%s">\u26a0 %s</b>' % (self.c['warn'], meko.redact(res))); return
-            self.mk_status.setText('<b style="color:%s">\u2714 Connected.</b> Signals: "%s". Patterns: "%s"%s.' % (
-                self.c['accent'], res['signals'], res['patterns'], ' (kept in the signals pack)' if res['fallback'] else ''))
-            self.say('Meko connection OK.')
-        self.bg(lambda: meko.client().test(), done)
+                self.tm_set_status.setText('<b style="color:%s">\u26a0 %s</b>' % (self.c['warn'], html.escape(str(res)))); return
+            self.tm_set_status.setText('<b style="color:%s">\u2714 %s</b>' % (self.c['accent'], html.escape(res)))
+            self.say('Threat feed connection OK.')
+        self.bg(lambda: threatfeed.client().test(), done)
 
-    def meko_flush(self):
-        if not meko.client().enabled():
-            self.say('Turn on Meko Shared Threat Memory first.'); return
-        self.bg(lambda: meko.client().flush(), lambda n: (self.say('Sent %s waiting item(s) to Meko.' % (n if not isinstance(n, Exception) else 0)), self.tm_refresh()))
+    def tm_sync(self):
+        if not threatfeed.client().enabled():
+            self.say('Turn on CyberShield Shared Threat Memory first.'); return
+        self.say('Syncing the verified threat feed...')
+        def done(n):
+            if isinstance(n, Exception):
+                self.say('Threat feed sync failed: %s' % n)
+            else:
+                self.say('Verified threat feed synced: %d signed threat(s).' % n)
+            self.tm_refresh()
+        self.bg(lambda: threatfeed.client().sync(force=True), done)
 
     # ---------- misc ----------
     def closeEvent(self, ev):
@@ -1323,16 +1345,20 @@ def run():
 
 
 def shared_memory_link(url, r):
-    """Link Guard + Shared Threat Memory: when Meko is on, ask whether any CyberShield has already seen this site attack. Never raises."""
+    """Link Guard + CyberShield Shared Threat Memory: when it is on, a site in the signed community feed (or in this computer's
+    own memory of attacks) is flagged before it opens. Never raises; makes no network call (uses the saved, verified feed)."""
     try:
-        if not meko.client().enabled() or not r.get('host'):
+        if not threatfeed.client().enabled() or not r.get('host'):
             return r
         tr = threatmem.app_observe(agent='web_guard_agent', type='link_click', domain=r['host'], suspicious=r['level'] != 'ok',
                                    lookalike=r['level'] == 'bad', force_recall=True)
-        if tr.get('action') == threatmem.BLOCK and tr.get('hits'):
-            r = dict(r, level='bad', reasons=list(r.get('reasons') or []) + ['Shared threat memory: this site was already reported as an attacker by your other CyberShield detectors or computers (risk %.2f).' % tr['risk']])
+        if tr.get('community_verified'):
+            r = dict(r, level='bad', reasons=list(r.get('reasons') or []) + ['CyberShield Shared Threat Memory: this site is a verified community threat (signed; reported by %d machines on %d networks).' % (
+                tr['community']['source_count'], tr['community']['network_count'])])
+        elif tr.get('action') == threatmem.BLOCK and tr.get('hits'):
+            r = dict(r, level='bad', reasons=list(r.get('reasons') or []) + ['Threat memory: this site was already reported as an attacker by your CyberShield detectors (risk %.2f).' % tr['risk']])
         elif tr.get('action') == threatmem.WARN and tr.get('hits') and r['level'] == 'ok':
-            r = dict(r, level='warn', reasons=list(r.get('reasons') or []) + ['Shared threat memory: this site showed up in earlier risk signals (risk %.2f).' % tr['risk']])
+            r = dict(r, level='warn', reasons=list(r.get('reasons') or []) + ['Threat memory: this site showed up in earlier risk signals (risk %.2f).' % tr['risk']])
     except Exception:
         pass
     return r

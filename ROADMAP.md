@@ -1,5 +1,14 @@
 # CyberShield Roadmap
 
+## Version 1.4: CyberShield Shared Threat Memory
+
+CyberShield 1.4 replaces the third-party memory service with CyberShield's own free, public, signed community threat feed.
+
+- **No account, no API key, no third party.** Off by default; off means no network calls.
+- **Multi-source verified:** 3 independent machines on 2+ networks and 2+ providers (or 2 plus a public threat feed), a protected list nobody can poison, and an AI review that can hold anything suspicious.
+- **Ed25519-signed** feed and lookups, checked inside the app; unsigned, changed, expired or replayed answers are thrown away.
+- **Optional anonymized contributions,** a manual Lookup box, and verified community threats in the Threat Memory tab on GNU/Linux and Windows.
+
 ## Version 1.2: 16 December 2026
 
 CyberShield 1.2 is a security release: a full audit of the Linux and Windows versions, with every issue fixed, and optional Shared Threat Memory now on Windows too. [Download it here](https://github.com/venuspcs/cybershield/releases/tag/v1.2.0).

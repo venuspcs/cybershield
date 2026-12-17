@@ -378,9 +378,9 @@ class WinWindow(G.Window):
             self.fw_change('block_ip', self.ids_rows[rows[0]]['ip'])
 
     def auto_block(self):
-        """Every 5 minutes while open (admin): local rule (10+ wrong passwords in an hour = blocked), plus Shared Threat Memory:
-        failed sign-ins and Defender detections go into threatmem; an address other machines already saw attacking is blocked
-        here too (cross-machine block) when automatic blocking is on."""
+        """Every 5 minutes while open (admin): local rule (10+ wrong passwords in an hour = blocked), plus Threat Memory:
+        failed sign-ins and Defender detections go into threatmem; an address that is a signed, verified CyberShield Shared
+        Threat Memory threat and tried 3+ times here is blocked (cross-machine block) when automatic blocking is on."""
         if not H.is_admin():
             return
         auto = bool(self.s.get('auto_block', True))
@@ -398,7 +398,7 @@ class WinWindow(G.Window):
                 n = int(e['tries']) - self.tm_login_seen.get(e['ip'], 0)
                 self.tm_login_seen[e['ip']] = max(int(e['tries']), self.tm_login_seen.get(e['ip'], 0))
                 if n > 0:
-                    fresh.append(dict(e, tries=n))
+                    fresh.append(dict(e, tries=n, total_tries=int(e['tries'])))
             _tr, cross = wintm.failed_logins(fresh, block=lambda ip: winfw.change('block_ip', ip), already=set(done) | set(new), can_block=auto)
             try:
                 wintm.defender_detections(defender.recent_threats(1), seen=self.tm_seen)
@@ -439,7 +439,7 @@ class WinWindow(G.Window):
             if isinstance(rows, Exception):
                 self.rk_state.setText('Could not finish: %s' % rows); return
             self.rk_show('startup check', rows)
-            self.bg(lambda: wintm.autoruns(rows), lambda _r: None)     # Shared Threat Memory (local only unless Meko is on)
+            self.bg(lambda: wintm.autoruns(rows), lambda _r: None)     # Threat Memory (local only unless CyberShield Shared Threat Memory is on)
         self.bg(autoruns.check, done)
 
     def rk_show(self, tool, rows):
@@ -541,7 +541,7 @@ class WinWindow(G.Window):
         f.addRow('Admin rights', label('yes (one prompt at launch)' if H.is_admin() else 'no: admin features are off this session'))
         f.addRow(label('Background protection: on Windows, Microsoft Defender protects in real time even when CyberShield is closed, so CyberShield does not '
                        'run in the background. Its extra checks (automatic blocking, Downloads re-check) run while the window is open.'))
-        f.addRow(self.meko_settings_box())
+        f.addRow(self.tm_settings_box())
         self.add_tab(w, 'Settings')
 
     # ---------- Check a link (+ Shared Threat Memory) ----------
@@ -553,8 +553,10 @@ class WinWindow(G.Window):
         self.show_link(r)
         def work():
             tr = wintm.link(r)
+            if tr and tr.get('community_verified'):
+                return dict(r, level='bad', reasons=list(r['reasons']) + ['CyberShield Shared Threat Memory: this site is a verified community threat (signed).'])
             if tr and tr.get('action') == threatmem.BLOCK and tr.get('hits'):
-                return dict(r, level='bad', reasons=list(r['reasons']) + ['Shared threat memory: your other CyberShield machines already saw this site attack.'])
+                return dict(r, level='bad', reasons=list(r['reasons']) + ['Threat memory: this site was already reported as an attacker on this computer.'])
             if tr and tr.get('action') == threatmem.WARN and tr.get('hits') and r['level'] == 'ok':
                 return dict(r, level='caution', reasons=list(r['reasons']) + ['Shared threat memory: this site showed up in earlier risk signals (risk %.2f).' % tr['risk']])
             return None

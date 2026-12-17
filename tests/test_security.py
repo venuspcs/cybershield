@@ -1,8 +1,9 @@
-"""CyberShield 1.2.0 security regression tests (no network, no root, no Windows needed):
+"""CyberShield security regression tests (no network, no root, no Windows needed):
     python3 -m unittest tests/test_security.py
-Covers the 1.2.0 audit fixes: Windows elevation/installer/import-path hardening, the fixed root-owned Linux helper,
-command/argument injection, path traversal, symlink and temp-file races, secret hygiene, and Shared Threat Memory on Windows."""
-import ast, contextlib, hashlib, io, json, os, re, shutil, socket, stat, subprocess, sys, tempfile, types, unittest
+Covers the 1.2.0 audit fixes (Windows elevation/installer/import-path hardening, the fixed root-owned Linux helper,
+command/argument injection, path traversal, symlink and temp-file races, secret hygiene) and the 1.4.0 audit of
+CyberShield Shared Threat Memory (signed community feed, Linux and Windows)."""
+import ast, base64, contextlib, hashlib, io, json, os, re, shutil, socket, stat, subprocess, sys, tempfile, time, types, unittest
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -10,7 +11,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'packaging', 'windows'))
 os.environ.setdefault('CYBERSHIELD_DATA', tempfile.mkdtemp(prefix='cs-sec-data-'))
 
-from cybershield import host, root, roothelper as RH, quarantine, clamav, linkguard, meko, threatmem, paths, autostart, vpn, settings  # noqa: E402
+from cybershield import host, root, roothelper as RH, quarantine, clamav, linkguard, threatfeed, threatmem, paths, autostart, vpn, settings  # noqa: E402
 from cybershield.win import winhost as H, winfw, defender, wgvpn, wintm  # noqa: E402
 import build_win as B  # noqa: E402
 
@@ -591,38 +592,53 @@ class SecretHygieneTests(unittest.TestCase):
                     hits.append(os.path.relpath(p, ROOT))
         self.assertEqual(hits, [])
 
-    def test_key_file_is_owner_only_and_never_shown(self):
-        d = tempfile.mkdtemp(); p = meko.key_path(d); fake = meko.KEY_PFX + 'abcdefgh12345678'
-        meko.save_key(fake, p)
-        self.assertEqual(stat.S_IMODE(os.stat(p).st_mode), 0o600)
-        self.assertEqual(meko.mask(fake), '\u2022' * 16)
-        self.assertNotIn(fake, meko.redact('error with ' + fake)); self.assertNotIn(meko.KEY_PFX, meko.redact(fake))
-        self.assertNotIn(fake, str(meko.MekoError('boom ' + fake)))
-        with self.assertRaises(ValueError) as cm:
-            meko.save_key('not a key', p)
-        self.assertNotIn(meko.KEY_PFX, str(cm.exception))
+    def test_no_signing_key_or_secret_in_the_repo_or_service_source(self):
+        roots = [ROOT, os.path.join(os.path.dirname(ROOT), 'cybershield-threat-memory')]
+        bad = [b'MC4CAQAw' + b'BQYDK2Vw', b'BEGIN ' + b'PRIVATE KEY', b'BEGIN OPENSSH ' + b'PRIVATE KEY']   # Ed25519 PKCS#8 prefix / PEM headers
+        hits = []
+        for r in roots:
+            for dp, dns, fns in os.walk(r):
+                dns[:] = [x for x in dns if x not in ('.git', '__pycache__', 'node_modules', 'build-dir', '.flatpak-builder', 'repo')]
+                for fn in fns:
+                    if fn == '.e2e-test-token':
+                        continue
+                    try:
+                        data = open(os.path.join(dp, fn), 'rb').read()
+                    except OSError:
+                        continue
+                    if any(x in data for x in bad):
+                        hits.append(os.path.relpath(os.path.join(dp, fn), r))
+        self.assertEqual(hits, [])
+        self.assertNotIn('FEED_SIGNING_PRIVATE_KEY', src('cybershield/threatfeed.py'))
 
-    def test_windows_key_file_gets_owner_only_acl(self):
-        seen = []
-        with mock.patch.object(meko, 'os', types.SimpleNamespace(name='nt')), mock.patch.object(H, 'user_sid', return_value='S-1-5-21-9-9-9-1001'), \
-                mock.patch.object(H, 'run', lambda argv, **k: seen.append(argv) or H.Result(0, '', '')):
-            self.assertTrue(meko.win_owner_only('C:\\Users\\me\\AppData\\Local\\VeteranPrepper\\CyberShield\\meko-key'))
-        self.assertEqual(seen[0][0], 'icacls')
-        self.assertEqual(seen[0][2:], ['/inheritance:r', '/grant:r', '*S-1-5-21-9-9-9-1001:(R,W,D)'])
+    def test_old_third_party_memory_service_is_gone(self):
+        self.assertFalse(os.path.exists(os.path.join(ROOT, 'cybershield', 'meko.py')))
+        for dp, dns, fns in os.walk(os.path.join(ROOT, 'cybershield')):
+            dns[:] = [x for x in dns if x != '__pycache__']
+            for fn in fns:
+                if fn.endswith('.py'):
+                    t = open(os.path.join(dp, fn), encoding='utf-8').read().lower()
+                    n = t.count('meko')
+                    if fn == 'threatfeed.py':
+                        n -= 3                                   # LEGACY_FILES: the old files 1.4.0 deletes on upgrade
+                    self.assertEqual(n, 0, fn)
+        self.assertFalse(any(k.startswith(settings.LEGACY_PREFIX) for k in settings.DEFAULTS))
+        self.assertNotIn('mekodata', src('flatpak/io.github.venuspcs.CyberShield.yml').lower())
 
-    def test_meko_is_https_only_with_verified_tls_and_no_redirects(self):
+    def test_threat_feed_is_https_only_with_verified_tls_and_no_redirects(self):
         with self.assertRaises(ValueError):
-            meko.Meko(cfg=lambda: {}, data_dir=tempfile.mkdtemp(), url='http://mcp.mekodata.ai/mcp')
-        ctx = meko.tls_context()
+            threatfeed.ThreatFeed(cfg=lambda: {}, data_dir=tempfile.mkdtemp(), url='http://cybershield-threat-memory.venuspcs.workers.dev')
+        ctx = threatfeed.tls_context()
         import ssl
         self.assertEqual(ctx.verify_mode, ssl.CERT_REQUIRED); self.assertTrue(ctx.check_hostname)
         self.assertGreaterEqual(ctx.minimum_version, ssl.TLSVersion.TLSv1_2)
         import urllib.error, urllib.request
-        req = urllib.request.Request('https://mcp.mekodata.ai/mcp', data=b'{}', headers={'authorization': 'Bearer x'})
+        req = urllib.request.Request(threatfeed.SERVICE_URL + '/v1/feed')
         with self.assertRaises(urllib.error.HTTPError):
-            meko._NoRedirect().redirect_request(req, None, 302, 'Found', {}, 'http://evil.example/steal')
+            threatfeed._NoRedirect().redirect_request(req, None, 302, 'Found', {}, 'http://evil.example/steal')
+        self.assertTrue(threatfeed.SERVICE_URL.startswith('https://'))
 
-    def test_meko_refuses_huge_replies(self):
+    def test_threat_feed_refuses_huge_replies(self):
         class Resp:
             status = 200; headers = {}
             def read(self, n=-1):
@@ -632,10 +648,21 @@ class SecretHygieneTests(unittest.TestCase):
             def __exit__(self, *a):
                 return False
         fake = types.SimpleNamespace(open=lambda req, timeout=0: Resp())
-        c = meko.Meko(cfg=lambda: {'meko_enabled': True}, data_dir=tempfile.mkdtemp())
-        with mock.patch.object(meko, '_OPENER', fake):
-            with self.assertRaises(meko.MekoError):
-                c._post(b'{}', {}, 5)
+        c = threatfeed.ThreatFeed(cfg=lambda: {'tm_enabled': True}, data_dir=tempfile.mkdtemp())
+        with mock.patch.object(threatfeed, '_OPENER', fake):
+            with self.assertRaises(threatfeed.FeedError):
+                c.sync()
+
+    def test_unsigned_or_tampered_feed_never_reaches_the_engine(self):
+        payload = json.dumps({'kind': 'feed', 'service': threatfeed.SERVICE, 'test': False, 'issued_at': int(time.time()), 'expires_at': int(time.time()) + 3600,
+                              'threats': [{'type': 'ip', 'indicator': '45.95.147.20', 'confidence': 0.9, 'source_count': 9, 'network_count': 9,
+                                           'first_seen': 1, 'last_seen': 2, 'expires_at': int(time.time()) + 86400, 'decision_trace': 'forged'}]})
+        forged = {'v': 1, 'alg': 'Ed25519', 'payload': payload, 'signature': base64.b64encode(b'\0' * 64).decode()}
+        svc = lambda m, u, b, h, t: (200, {}, json.dumps(forged))
+        c = threatfeed.ThreatFeed(cfg=lambda: {'tm_enabled': True}, data_dir=tempfile.mkdtemp(), transport=svc)
+        with self.assertRaises(threatfeed.FeedError):
+            c.sync()
+        self.assertIsNone(c.match('ip', '45.95.147.20'))
 
     def test_vpn_private_key_files_are_owner_only(self):
         d = tempfile.mkdtemp(); conf = os.path.join(d, 'us-free-1.conf')
@@ -658,31 +685,33 @@ class SecretHygieneTests(unittest.TestCase):
 
 
 # =====================================================================================================================
-# 6. Shared Threat Memory on Windows
+# 6. Threat Memory + CyberShield Shared Threat Memory on Windows
 # =====================================================================================================================
 class FakeObserve:
-    def __init__(self, action=threatmem.ALLOW, cross=()):
-        self.events = []; self.action = action; self.cross = list(cross)
+    def __init__(self, action=threatmem.ALLOW, cross=(), community=False):
+        self.events = []; self.action = action; self.cross = list(cross); self.community = community
 
     def __call__(self, **ev):
         self.events.append(ev)
-        return {'action': self.action, 'cross_hosts': self.cross, 'patterns': [], 'risk': 0.9, 'hits': [1] if self.cross else [], 'text': 'trace'}
+        return {'action': self.action, 'cross_hosts': self.cross, 'patterns': [], 'risk': 0.9, 'hits': [1] if self.cross else [], 'text': 'trace',
+                'community_verified': self.community}
 
 
 class WindowsThreatMemoryTests(unittest.TestCase):
     def setUp(self):
         self.data = tempfile.mkdtemp()
         self.env = mock.patch.dict(os.environ, {'CYBERSHIELD_DATA': self.data}); self.env.start()
-        meko._CLIENT = None; threatmem._APP_ENGINE = None
+        threatfeed._CLIENT = None; threatmem._APP_ENGINE = None
 
     def tearDown(self):
-        self.env.stop(); meko._CLIENT = None; threatmem._APP_ENGINE = None
+        self.env.stop(); threatfeed._CLIENT = None; threatmem._APP_ENGINE = None
 
     def test_off_by_default_means_zero_network_calls(self):
-        self.assertIs(settings.DEFAULTS['meko_enabled'], False)
-        boom = mock.Mock(side_effect=AssertionError('network call while Meko is off'))
-        with mock.patch('urllib.request.urlopen', boom), mock.patch.object(meko, 'opener', boom), mock.patch.object(socket, 'create_connection', boom):
-            self.assertFalse(meko.client().enabled())
+        self.assertIs(settings.DEFAULTS['tm_enabled'], False); self.assertIs(settings.DEFAULTS['tm_contribute'], False)
+        boom = mock.Mock(side_effect=AssertionError('network call while Shared Threat Memory is off'))
+        with mock.patch('urllib.request.urlopen', boom), mock.patch.object(threatfeed, 'opener', boom), mock.patch.object(socket, 'create_connection', boom), \
+                mock.patch.object(socket, 'getaddrinfo', boom):
+            self.assertFalse(threatfeed.client().enabled())
             tr, blocked = wintm.failed_logins([{'ip': '203.0.113.50', 'tries': 4}], block=lambda ip: None, can_block=True)
             wintm.defender_detections([{'When': '2026-12-16 10:00', 'Name': 'Trojan:Win32/Test', 'Files': 'C:\\nope.exe', 'Action': 'quarantined'}])
             wintm.autoruns([{'level': 'High / Critical', 'path': '', 'name': 'evil task'}])
@@ -703,19 +732,27 @@ class WindowsThreatMemoryTests(unittest.TestCase):
         self.assertTrue(all(e['type'] == 'auth_fail' and e['agent'] == 'ids_agent' for e in ob.events))
 
     def test_cross_machine_block_rules(self):
+        """Block only with: signed verified community threat + 3 tries here + auto-block on + admin + not already blocked + blockable."""
         blocked = []
-        ob = FakeObserve(threatmem.BLOCK, cross=['Cyberdeck'])
-        _, b = wintm.failed_logins([{'ip': '203.0.113.7', 'tries': 3}], observe=ob, block=blocked.append, can_block=True)
-        self.assertEqual(b, ['203.0.113.7']); self.assertEqual(blocked, ['203.0.113.7'])
-        for kw in ({'can_block': False}, {'can_block': True, 'already': {'203.0.113.7'}}):
+        ob = FakeObserve(threatmem.BLOCK, community=True)
+        _, b = wintm.failed_logins([{'ip': '45.95.147.7', 'tries': 3}], observe=ob, block=blocked.append, can_block=True)
+        self.assertEqual(b, ['45.95.147.7']); self.assertEqual(blocked, ['45.95.147.7'])
+        for kw in ({'can_block': False}, {'can_block': True, 'already': {'45.95.147.7'}}):
             blocked.clear()
-            wintm.failed_logins([{'ip': '203.0.113.7', 'tries': 3}], observe=ob, block=blocked.append, **kw)
+            wintm.failed_logins([{'ip': '45.95.147.7', 'tries': 3}], observe=ob, block=blocked.append, **kw)
             self.assertEqual(blocked, [])
         blocked.clear()
-        wintm.failed_logins([{'ip': '203.0.113.7', 'tries': 1}], observe=ob, block=blocked.append, can_block=True)       # one typo is not enough
+        wintm.failed_logins([{'ip': '45.95.147.7', 'tries': 2}], observe=ob, block=blocked.append, can_block=True)        # under 3 tries here
         self.assertEqual(blocked, [])
-        wintm.failed_logins([{'ip': '203.0.113.8', 'tries': 5}], observe=FakeObserve(threatmem.BLOCK), block=blocked.append, can_block=True)
-        self.assertEqual(blocked, [])                                       # BLOCK from this machine alone: the local 10-tries rule handles it
+        wintm.failed_logins([{'ip': '45.95.147.7', 'tries': 1, 'total_tries': 3}], observe=ob, block=blocked.append, can_block=True)
+        self.assertEqual(blocked, ['45.95.147.7'])                         # 3 tries in the hour, 1 of them new this round
+        blocked.clear()
+        wintm.failed_logins([{'ip': '45.95.147.8', 'tries': 9}], observe=FakeObserve(threatmem.BLOCK, cross=['Cyberdeck']), block=blocked.append, can_block=True)
+        self.assertEqual(blocked, [])                                       # not a verified community threat: the local 10-tries rule handles it
+        for ip in ('8.8.8.8', '1.1.1.1', '151.101.1.140', '192.168.12.140', '100.64.3.3', '203.0.113.9', '::1', 'fe80::1'):
+            wintm.failed_logins([{'ip': ip, 'tries': 50}], observe=ob, block=blocked.append, can_block=True)
+        self.assertEqual(blocked, [])                                       # never private, reserved or protected addresses
+        self.assertFalse(wintm.blockable('8.8.8.8')); self.assertTrue(wintm.blockable('45.95.147.7'))
 
     def test_defender_and_autoruns_signals(self):
         ob = FakeObserve(); seen = set()
@@ -736,36 +773,38 @@ class WindowsThreatMemoryTests(unittest.TestCase):
         self.assertTrue(any(t['type'] == 'download' and 'Decision' in t['text'] for t in threatmem.load_traces()))
         self.assertEqual(threatmem.WHAT['autorun'], 'suspicious startup entry')
 
-    def test_meko_on_shares_windows_signals_across_machines(self):
+    def test_community_feed_on_blocks_a_verified_attacker_across_machines(self):
         sys.path.insert(0, os.path.join(ROOT, 'tests'))
         import test_threatmem as TT
-        fake = TT.FakeMeko(packs=('CyberShield', 'CyberShield-Patterns'))
-        da, db = tempfile.mkdtemp(), tempfile.mkdtemp()
-        ca, cb = TT.client(fake, da), TT.client(fake, db)
-        ea, eb = threatmem.Engine(threatmem.MekoMemory(ca)), threatmem.Engine(threatmem.MekoMemory(cb))
-        t = 1797206400
-        for i in range(6):     # machine A (Linux) sees SSH password guessing from 203.0.113.66
-            ea.observe({'agent': 'ids_agent', 'type': 'ssh_fail', 'ip': '203.0.113.66', 'host': 'Cyberdeck', 'ts': t + i})
+        svc = TT.FakeService([TT.threat('45.95.147.66')])
+        feed, _cfg = TT.client(svc, clock=time.time)
+        svc.threats[0]['expires_at'] = int(time.time()) + 86400
+        svc.feed = TT.envelope(TT.feed_payload(svc.threats, issued=int(time.time())))
+        self.assertEqual(feed.sync(), 1)
+        threatfeed._CLIENT = feed
         blocked = []
-        n = [0]
-        def observe(**ev):
-            n[0] += 1; ev.update(host='Cyberdeck-Mini', ts=t + 100 + n[0]); return eb.observe(ev)
-        traces, b = wintm.failed_logins([{'ip': '203.0.113.66', 'tries': 4}], observe=observe, block=blocked.append, can_block=True)
-        self.assertTrue(fake.mem)                                           # signals went to Meko (the fake server)
-        self.assertIn('Cyberdeck', traces[-1].get('cross_hosts') or [])
-        self.assertEqual(traces[-1]['action'], threatmem.BLOCK)
-        self.assertEqual(b, ['203.0.113.66'])
+        traces, b = wintm.failed_logins([{'ip': '45.95.147.66', 'tries': 4}], block=blocked.append, can_block=True)
+        self.assertTrue(traces[-1]['community_verified']); self.assertEqual(traces[-1]['action'], threatmem.BLOCK)
+        self.assertIn('Community (signature verified)', traces[-1]['text'])
+        self.assertEqual(b, ['45.95.147.66'])
+        self.assertTrue(any(t.get('entity') == '45.95.147.66' for t in threatmem.load_traces()))
 
     def test_wingui_has_threat_memory_tab_settings_and_aime_layout(self):
         s = src('cybershield/wingui.py')
         b = s[s.index('def builders(self):'):s.index('# ---------- admin')]
         self.assertTrue(b.strip().split('[', 1)[1].startswith('self.build_about'))      # opens to About (Donate section)
-        self.assertIn('self.build_threatmem', b); self.assertIn('self.meko_settings_box()', s)
+        self.assertIn('self.build_threatmem', b); self.assertIn('self.tm_settings_box()', s)
         self.assertIn('wintm.failed_logins', s); self.assertIn('wintm.defender_detections', s); self.assertIn('wintm.autoruns', s)
         self.assertIn('wintm.download', s); self.assertIn('wintm.link', s)
         g = src('cybershield/gui.py')
         self.assertIn("QPushButton('\\u2764 Donate')", g)                   # always-visible Donate button (shared window)
-        self.assertIn('(key saved, hidden)', g)
+        for t in ("QCheckBox('Enable CyberShield Shared Threat Memory')", "QCheckBox('Contribute anonymized threat signals')",
+                  "button('Test connection', self.tm_test)", "button('Sync verified feed now', self.tm_sync)", "'Verified community threats (signed)'",
+                  "button('Check', self.tm_lookup"):
+            self.assertIn(t, g)
+        self.assertIn("f.addRow(self.tm_settings_box())", g)
+        box_src = g[g.index('def tm_settings_box'):g.index('def tm_toggle')]
+        self.assertNotIn('QLineEdit', box_src); self.assertIn('No account, no API key', box_src)      # nothing to paste, no account
 
 
 if __name__ == '__main__':

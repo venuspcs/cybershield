@@ -1,12 +1,12 @@
-# CyberShield 1.2.0 (free security suite by Veteran Prepper). GPL-3.0-or-later.
-# Install it SYSTEM-WIDE (sudo flatpak install ./CyberShield-1.2.0-<arch>.flatpak) so /var/lib/flatpak is root-owned: a --user
+# CyberShield 1.4.0 (free security suite by Veteran Prepper). GPL-3.0-or-later.
+# Install it SYSTEM-WIDE (sudo flatpak install ./CyberShield-1.4.0-<arch>.flatpak) so /var/lib/flatpak is root-owned: a --user
 # install lives in ~/.local/share/flatpak, which anything running as you (including malware) can change. The admin helper is
 # installed root-owned at /usr/libexec/cybershield-root-helper either way and is checksum-verified before every start.
 # Note: --talk-name=org.freedesktop.Flatpak lets CyberShield run the computer's own security tools on the host
 # (flatpak-spawn --host). That is required for a security suite, and it means this app is not sandboxed from your account.
 # Build + bundle (network needed during the build for pip):
 #   flatpak-builder --user --force-clean --repo=repo build-dir io.github.venuspcs.CyberShield.yml
-#   flatpak build-bundle repo CyberShield-1.2.0-x86_64.flatpak io.github.venuspcs.CyberShield --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+#   flatpak build-bundle repo CyberShield-1.4.0-x86_64.flatpak io.github.venuspcs.CyberShield --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
 id: io.github.venuspcs.CyberShield
 runtime: org.freedesktop.Platform
 runtime-version: '25.08'
@@ -24,7 +24,7 @@ finish-args:
   - --filesystem=/run/media
   - --filesystem=/mnt
   - --filesystem=xdg-config/autostart:create    # only for "Start background protection when I log in"
-  - --share=network   # since 1.1.0: only used by the optional Meko Shared Threat Memory (off by default; when off CyberShield makes no network calls)
+  - --share=network   # only used by the optional CyberShield Shared Threat Memory (off by default; when off CyberShield makes no network calls)
 modules:
   - name: pyqt6
     buildsystem: simple

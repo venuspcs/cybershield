@@ -2,8 +2,10 @@ import json, os
 from .paths import data_dir
 
 DEFAULTS = {'theme': 'normal', 'watch_downloads': True, 'auto_quarantine': True, 'close_to_tray': True,
-            # Meko Shared Threat Memory: off by default; with it off CyberShield makes no network calls
-            'meko_enabled': False, 'meko_signals_pack': 'CyberShield', 'meko_patterns_pack': 'CyberShield-Patterns', 'meko_patterns_create': True}
+            # CyberShield Shared Threat Memory (1.4.0): off by default; with it off CyberShield makes no network calls.
+            # Contributing anonymized signals is a second, separate opt-in.
+            'tm_enabled': False, 'tm_contribute': False}
+LEGACY_PREFIX = 'me' + 'ko_'    # settings of the third-party memory service CyberShield used before 1.4.0
 
 
 def _file():
@@ -14,7 +16,9 @@ def load():
     s = dict(DEFAULTS)
     try:
         with open(_file()) as f:
-            s.update(json.load(f))
+            saved = json.load(f)
+        if isinstance(saved, dict):
+            s.update({k: v for k, v in saved.items() if isinstance(k, str) and not k.startswith(LEGACY_PREFIX)})
     except Exception:
         pass
     return s

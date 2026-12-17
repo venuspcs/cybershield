@@ -6,22 +6,22 @@ CyberShield puts antivirus scanning, a firewall you can actually read, break-in 
 
 ![CyberShield on Windows: Status](docs/screenshots/windows-status.png)
 
-**New in CyberShield 1.2.0: security hardening for Linux and Windows, and Shared Threat Memory now on Windows too.** A full security audit tightened how CyberShield runs with admin rights. On Windows it now installs into `C:\Program Files\CyberShield`, where only administrators can change its files. On GNU/Linux the admin helper is a fixed, root-owned file that is checksum-verified every time it starts.
+**New in CyberShield 1.4.0: Verified Shared Threat Memory.** CyberShield now has its own free, public community threat feed, built on our own Cloudflare infrastructure. Every feed and lookup answer is **digitally signed (Ed25519)**. A threat is shared only after several independent CyberShield machines on different networks and providers reported it (a multi-network quorum), it passed the protected allowlist, and an AI review found no sign of a false positive or a poisoning attempt. No account, no API key, no third party, and it is off by default.
 
-**New in 1.1.0: Shared Threat Memory.** CyberShield now remembers the attacker. When one of your computers spots suspicious activity, your other CyberShield computers can remember it too, so repeat attackers get stopped before they finish a multi-step attack, and every alert and block comes with a plain-English explanation of why.
+**Watch the demo:** [CyberShield 1.4.0 Shared Threat Memory on YouTube](https://youtu.be/iWJcDY4XgBk)
 
 ## Download
 
-CyberShield **1.2.0** is the current version, with ready-to-install files for all four platforms on the [releases page](https://github.com/venuspcs/cybershield/releases).
+CyberShield **1.4.0** is the current version, with ready-to-install files for all four platforms on the [releases page](https://github.com/venuspcs/cybershield/releases).
 
 | Your computer | Download |
 |---|---|
-| **Windows**, Intel or AMD (most PCs and laptops) | [CyberShield-1.2.0-windows-x64-setup.exe](https://github.com/venuspcs/cybershield/releases/download/v1.2.0/CyberShield-1.2.0-windows-x64-setup.exe) (installer) or [portable zip](https://github.com/venuspcs/cybershield/releases/download/v1.2.0/CyberShield-1.2.0-windows-x64.zip) |
-| **Windows on ARM** (Snapdragon laptops, Raspberry Pi 5) | [CyberShield-1.2.0-windows-arm64-setup.exe](https://github.com/venuspcs/cybershield/releases/download/v1.2.0/CyberShield-1.2.0-windows-arm64-setup.exe) (installer) or [portable zip](https://github.com/venuspcs/cybershield/releases/download/v1.2.0/CyberShield-1.2.0-windows-arm64.zip) |
-| **GNU/Linux**, Intel or AMD | [CyberShield-1.2.0-x86_64.flatpak](https://github.com/venuspcs/cybershield/releases/download/v1.2.0/CyberShield-1.2.0-x86_64.flatpak) |
-| **GNU/Linux on ARM64** (Raspberry Pi 5 and other ARM64 boards) | [CyberShield-1.2.0-aarch64.flatpak](https://github.com/venuspcs/cybershield/releases/download/v1.2.0/CyberShield-1.2.0-aarch64.flatpak) |
+| **Windows**, Intel or AMD (most PCs and laptops) | [CyberShield-1.4.0-windows-x64-setup.exe](https://github.com/venuspcs/cybershield/releases/download/v1.4.0/CyberShield-1.4.0-windows-x64-setup.exe) (installer) or [portable zip](https://github.com/venuspcs/cybershield/releases/download/v1.4.0/CyberShield-1.4.0-windows-x64.zip) |
+| **Windows on ARM** (Snapdragon laptops, Raspberry Pi 5) | [CyberShield-1.4.0-windows-arm64-setup.exe](https://github.com/venuspcs/cybershield/releases/download/v1.4.0/CyberShield-1.4.0-windows-arm64-setup.exe) (installer) or [portable zip](https://github.com/venuspcs/cybershield/releases/download/v1.4.0/CyberShield-1.4.0-windows-arm64.zip) |
+| **GNU/Linux**, Intel or AMD | [CyberShield-1.4.0-x86_64.flatpak](https://github.com/venuspcs/cybershield/releases/download/v1.4.0/CyberShield-1.4.0-x86_64.flatpak) |
+| **GNU/Linux on ARM64** (Raspberry Pi 5 and other ARM64 boards) | [CyberShield-1.4.0-aarch64.flatpak](https://github.com/venuspcs/cybershield/releases/download/v1.4.0/CyberShield-1.4.0-aarch64.flatpak) |
 
-Checksums: [SHA256SUMS.txt](https://github.com/venuspcs/cybershield/releases/download/v1.2.0/SHA256SUMS.txt). All files are on the [1.2.0 release page](https://github.com/venuspcs/cybershield/releases/tag/v1.2.0). Website: [venuspcs.github.io/cybershield](https://venuspcs.github.io/cybershield/).
+Checksums: [SHA256SUMS.txt](https://github.com/venuspcs/cybershield/releases/download/v1.4.0/SHA256SUMS.txt). All files are on the [1.4.0 release page](https://github.com/venuspcs/cybershield/releases/tag/v1.4.0). Website: [venuspcs.github.io/cybershield](https://venuspcs.github.io/cybershield/).
 
 ## What it does
 
@@ -34,37 +34,24 @@ Checksums: [SHA256SUMS.txt](https://github.com/venuspcs/cybershield/releases/dow
 - **Status at a glance.** One score shows which protections are on, plus scan reports and scheduled scans.
 - **One-click setup.** CyberShield finds missing tools and installs them for you. It never removes other software to do it.
 
-## Shared Threat Memory (new in 1.1.0, optional)
+## Threat Memory and CyberShield Shared Threat Memory (new in 1.4.0, optional)
 
-CyberShield remembers the attacker. Its detectors work as separate agents: **firewall_agent** (port scans), **ids_agent** (SSH and sign-in attempts), **malware_agent** (downloads and ClamAV hits) and **web_guard_agent** (Link Guard). Each one saves the **risk signals** it sees, tagged with the machine, the detector, the address, domain, file hash or account, the kind of signal, how serious it is and when it happened. Ordinary traffic is never saved.
+CyberShield remembers the attacker. Its detectors work as separate agents: **firewall_agent** (port scans), **ids_agent** (SSH and sign-in attempts), **malware_agent** (downloads and malware hits) and **web_guard_agent** (Link Guard). Each one saves the **risk signals** it sees. Ordinary traffic is never saved. Before CyberShield allows something, asks for a step-up confirmation, or blocks it, it looks back for earlier signals and **confirmed attacker patterns** about the same address, domain, hash or account, and every decision gets a plain-English **Decision Trace** in the **Threat Memory** tab.
 
-Before CyberShield allows something, asks for a step-up confirmation, or blocks it, it looks back for earlier signals and **confirmed attacker patterns** about the same address, domain, hash or account. That connects the dots: someone who scans your Rig and then guesses passwords on your Cyberdeck gets caught on the second machine, steps before they get in. When a multi-step attack or a repeat attacker is confirmed, it is promoted to a pattern, so the next time that attacker shows up anywhere it is stopped at the first step.
+New in 1.4.0, **CyberShield Shared Threat Memory** is CyberShield's own free, public community threat feed. No account, no API key, no third party.
 
-Every decision gets a plain-English **Decision Trace**: which detector fired, which earlier signals and patterns were found (with their scores and where they came from), how the risk added up past the line, and why CyberShield acted. Read them in the **Threat Memory** tab.
-
-- **Off by default.** With Meko off, this memory stays on your computer and CyberShield makes no network calls at all.
-- **Meko mode.** Turn it on in **Settings > Meko Shared Threat Memory** with your own [Meko](https://mekodata.ai) API key, and all your computers share one memory. Signals go to one datapack (default **CyberShield**) and confirmed patterns to a second one (default **CyberShield-Patterns**; if that one can't be made, patterns stay in the first). Decision traces are saved to Meko too.
-- **Your key stays private.** It is masked on screen, kept in its own file that only you can read (mode 600), never written to logs or settings, and never shared.
-- **Offline-safe.** If Meko can't be reached, signals wait in a private outbox and are sent later.
+- **Off by default.** With it off, CyberShield makes no network calls at all. Turn it on in **Settings > CyberShield Shared Threat Memory**.
+- **Verified before it is shared.** One computer's report is never published. A threat is listed only after at least 3 independent CyberShield machines on 2 or more separate networks and 2 or more providers reported it (or 2 plus a public threat feed such as abuse.ch), it passed a protected list (home networks, DNS resolvers like 1.1.1.1 and 8.8.8.8, CDNs, update servers, big sites), and an AI review found no sign of a false positive or a poisoning attempt.
+- **Signed.** Every feed and lookup answer is signed (Ed25519). CyberShield checks the signature with the key built into the app and throws away anything unsigned, changed, expired or replayed, even the copy saved on disk.
+- **Contributing is a second opt-in.** "Contribute anonymized threat signals" sends only an attacker's internet address, a malware file's SHA-256 or a look-alike phishing domain, with the kind of attack and a count, when your computer blocked it on its own. Never file names, user names, computer names or your own addresses.
+- **Cross-machine blocking on Windows** happens only for a signed, verified threat that also tried at least 3 times on your PC, with automatic blocking on and admin rights, and never for home-network or protected addresses.
+- **Lookup box.** Check any address, domain or SHA-256 hash against your computer's memory and the signed community feed.
 
 **ContextCon Challenge 3 benchmark.** bench/challenge3.py builds a 1,684-event, 48-hour stream across four machines with 17 planted multi-step attacks mixed into everyday traffic, then runs the detectors with no shared memory and with shared memory:
 
-    python3 bench/challenge3.py                 # offline: no shared memory vs shared memory (in-process stand-in for Meko)
-    python3 bench/challenge3.py --live-meko     # adds a run against the real Meko datapacks
+    python3 bench/challenge3.py                 # offline: no shared memory vs shared memory
 
-**Live Meko results** (1,684 events over 48 simulated hours, 4 machines, 17 planted attack campaigns):
-
-| | No shared memory | Shared Threat Memory (live Meko) |
-|---|---|---|
-| Attacks stopped | 2 of 17 | **17 of 17** |
-| Attacks that completed | 15 | **0** |
-| Caught at least 1 step early | 2 | **13** (2.06 steps early on average) |
-| False-positive blocks | 0 | **0** |
-| Decisions that used another machine's signals | 0 | **93** |
-| Attacker patterns promoted | 2 | **17** |
-| Decision Traces saved | 0 | **73** |
-
-![CyberShield Threat Memory tab with shared signals and a plain-English Decision Trace](docs/screenshots/threat-memory.png)
+![CyberShield Threat Memory tab with verified community threats and a plain-English Decision Trace](docs/screenshots/threat-memory.png)
 
 ## Install
 
@@ -81,8 +68,8 @@ Every decision gets a plain-English **Decision Trace**: which detector fired, wh
 1. Install Flatpak and Flathub if you don't already have them: see [flathub.org/setup](https://flathub.org/setup). On Debian, Ubuntu and Raspberry Pi OS run `sudo apt install flatpak`, then `sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo`.
 2. Install the bundle for your computer **system-wide** (recommended):
    ```
-   sudo flatpak install ./CyberShield-1.2.0-x86_64.flatpak     # Intel or AMD
-   sudo flatpak install ./CyberShield-1.2.0-aarch64.flatpak    # ARM64 / Raspberry Pi 5
+   sudo flatpak install ./CyberShield-1.4.0-x86_64.flatpak     # Intel or AMD
+   sudo flatpak install ./CyberShield-1.4.0-aarch64.flatpak    # ARM64 / Raspberry Pi 5
    ```
    Flatpak downloads the free runtime it needs from Flathub. A system-wide install lives in a root-owned folder, so nothing running as you (including malware) can change CyberShield's files. A `--user` install still works, but CyberShield will warn you about it.
    On first start, CyberShield asks to install its small admin helper as a root-owned file at `/usr/libexec/cybershield-root-helper` and checks its fingerprint every time it starts (since 1.2.0).
@@ -92,7 +79,7 @@ Every decision gets a plain-English **Decision Trace**: which detector fired, wh
 ### Check your download
 ```
 sha256sum -c SHA256SUMS.txt --ignore-missing                      # GNU/Linux
-Get-FileHash .\CyberShield-1.2.0-windows-x64-setup.exe         # Windows PowerShell; compare with SHA256SUMS.txt
+Get-FileHash .\CyberShield-1.4.0-windows-x64-setup.exe         # Windows PowerShell; compare with SHA256SUMS.txt
 ```
 
 ## Screenshots

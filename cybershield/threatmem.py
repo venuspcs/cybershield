@@ -1,11 +1,14 @@
-"""Shared Threat Memory engine (CyberShield 1.1.0): "Remember the Attacker".
+"""Threat Memory engine (CyberShield 1.1.0, community feed since 1.4.0): "Remember the Attacker".
 
 CyberShield's detectors act as separate agents (firewall_agent, ids_agent, malware_agent, web_guard_agent). Each one
 turns what it sees into an event with entities (ip:, net:, acct:, dom:, hash:, dev:). Before deciding allow /
-step-up-warn / block, the engine recalls prior risk signals and confirmed attacker patterns that share an entity,
-from the memory backend: LocalMemory (this detector only, or an in-process shared mock for tests) or MekoMemory
-(two Meko datapacks shared by every CyberShield on every machine). Only risk signals and confirmed patterns are
-saved, never benign noise. Every decision gets a plain-English Decision Trace."""
+step-up-warn / block, the engine recalls prior risk signals and confirmed attacker patterns that share an entity from
+LocalMemory (memory on this computer). Only risk signals and confirmed patterns are saved, never benign noise. Every
+decision gets a plain-English Decision Trace.
+
+Since 1.4.0 the optional CyberShield Shared Threat Memory (threatfeed.py, off by default) adds the public community
+feed: threats that several independent CyberShield machines on different networks reported and the service verified
+and signed. A signature-checked community match is added to the decision trace and can raise the decision to block."""
 import ipaddress, json, math, os, re, time
 
 ALLOW, WARN, BLOCK = 'allow', 'step-up-warn', 'block'
@@ -136,7 +139,7 @@ def signal_text(ev, sev, host, agent, run=''):
 
 class LocalMemory:
     """In-process memory. scope='agent' = baseline (each detector on each host sees only its own signals);
-    scope='shared' = offline mock of Meko (every detector on every host shares one store)."""
+    scope='shared' = every detector shares one store."""
     name = 'local'
 
     def __init__(self, scope='shared'):
@@ -164,61 +167,6 @@ class LocalMemory:
         for p in self.patterns:
             if self._key(p['host'], p['agent']) == k and p['ts'] <= now and es & set(p['entities']):
                 out.append(dict(p, pack='patterns', score=1.0, source='local:patterns'))
-        return out
-
-
-class MekoMemory:
-    """Shared memory through Meko: raw signals in the signals datapack, confirmed patterns in the patterns datapack."""
-    name = 'meko'
-
-    def __init__(self, client, run=''):
-        self.m = client; self.run = run; self.calls = 0
-        self.packs = {}
-
-    def _pack_names(self):
-        if not self.packs:
-            t = self.m.test(); self.packs = {'signals': t['signals'], 'patterns': t['patterns']}
-        return self.packs
-
-    def add_signal(self, sig):
-        meta = {k: sig[k] for k in ('host', 'agent', 'type', 'sev', 'ts', 'entities')}
-        meta['run'] = self.run; meta['kind'] = 'signal'
-        return self.m.add_signal(sig['text'], sig['agent'], meta, keys=bucket_keys(sig['entities']))
-
-    def add_pattern(self, pat):
-        meta = {k: pat[k] for k in ('host', 'agent', 'ts', 'entities', 'stages', 'hosts', 'agents')}
-        meta['run'] = self.run; meta['kind'] = 'pattern'
-        keys = bucket_keys(pat['entities'])
-        return self.m.add_pattern(pat['text'], meta, keys=[k for k in keys if not k.startswith('acct:')] or keys)
-
-    def add_trace(self, tr):
-        return self.m.add_trace(tr['summary'], tr['text'], tr['reasoning'], tr['plan'],
-                                {'kind': 'decision-trace', 'run': self.run, 'action': tr['action'], 'risk': tr['risk'], 'host': tr['host'],
-                                 'agent': tr['agent'], 'entities': tr['entities'], 'ts': tr['ts']})
-
-    def recall(self, ents, host, agent, now):
-        self.calls += 1
-        names = self._pack_names()
-        hits = self.m.recall(' '.join(ents), limit=20, keys=bucket_keys(ents))
-        out, es = [], set(ents)
-        for h in hits:
-            md = h.get('metadata') or {}
-            if self.run and md.get('run') != self.run:
-                continue                          # benchmark runs never see another run's signals
-            he = ents_in(h['text'], md)
-            if not (es & he):
-                continue                          # semantic neighbours that don't share an entity are not evidence
-            is_pat = h['pack'] == 'patterns' or h['text'].startswith('CS-PATTERN')
-            ts = float(md.get('ts') or now)
-            if ts > now:
-                continue
-            out.append({'pack': 'patterns' if is_pat else 'signals', 'text': h['text'], 'score': h.get('score'), 'entities': sorted(he),
-                        'host': md.get('host', '?'), 'agent': md.get('agent', '?'), 'type': md.get('type', 'pattern' if is_pat else '?'),
-                        'sev': float(md.get('sev') or (0.9 if is_pat else 0.2)), 'ts': ts, 'stages': md.get('stages', []),
-                        'hosts': md.get('hosts', []), 'agents': md.get('agents', []),
-                        'source': 'Meko datapack "%s"' % names['patterns' if is_pat else 'signals']})
-        self.m.live['signals_recalled'] += sum(1 for o in out if o['pack'] == 'signals')
-        self.m.live['patterns_recalled'] += sum(1 for o in out if o['pack'] == 'patterns')
         return out
 
 
@@ -400,16 +348,75 @@ def load_traces(limit=300):
 _APP_ENGINE = None
 
 
+def _keep_trace(tr):
+    return tr['type'] != 'lookup' and (tr['action'] != ALLOW or tr['hits'] or tr['sev'] >= SAVE_AT or tr.get('community_verified'))
+
+
 def app_engine():
-    """The engine the app's detectors use: Meko when Settings has it on, otherwise local-only on this computer."""
+    """The engine the app's detectors use: memory on this computer (the community feed is layered on in app_observe)."""
     global _APP_ENGINE
-    from . import meko
-    c = meko.client()
-    want = 'meko' if c.enabled() else 'local'
-    if _APP_ENGINE is None or _APP_ENGINE.mem.name != want:
-        mem = MekoMemory(c) if want == 'meko' else LocalMemory('shared')
-        _APP_ENGINE = Engine(mem, on_trace=lambda tr: save_trace(tr) if tr['type'] != 'lookup' and (tr['action'] != ALLOW or tr['hits'] or tr['sev'] >= SAVE_AT) else None)
+    if _APP_ENGINE is None:
+        from . import threatfeed
+        threatfeed.remove_legacy()
+        _APP_ENGINE = Engine(LocalMemory('shared'))
     return _APP_ENGINE
+
+
+COMMUNITY_BLOCK_AT = 0.60     # a signed, verified community threat at or above this confidence raises the decision to block
+
+
+def community(tr, ev, feed=None):
+    """Add the CyberShield Shared Threat Memory verdict (saved, signature-checked feed; no network here) to a decision.
+    Off = unchanged. Never raises."""
+    try:
+        from . import threatfeed
+        feed = feed or threatfeed.client()
+        if not feed.enabled():
+            return tr
+        feed.maybe_sync_async()
+        hit = None
+        for k, kind in (('ip', 'ip'), ('hash', 'sha256'), ('domain', 'domain')):
+            if ev.get(k):
+                hit = feed.match(kind, ev[k])
+                if hit:
+                    break
+        if not hit:
+            return tr
+        tr = dict(tr, community_verified=True, community=hit)
+        trusted = ev.get('known_device') or (ev.get('ip') and is_private(ev['ip']))
+        if tr['action'] != BLOCK and not trusted:
+            tr['action'] = BLOCK if hit['confidence'] >= COMMUNITY_BLOCK_AT else (WARN if tr['action'] == ALLOW else tr['action'])
+            tr['summary'] = '%s: %s %s on %s (community verified threat)' % (tr['action'].upper(), WHAT.get(ev['type'], ev['type']), tr['entity'], ev['host'])
+        tr['text'] += ('\nCommunity (signature verified): %s is a verified CyberShield Shared Threat Memory threat, confidence %d%%, '
+                       'reported by %d machines on %d networks.\nCommunity decision trace: %s' % (
+                           hit['indicator'], round(hit['confidence'] * 100), hit['source_count'], hit['network_count'], hit['decision_trace']))
+        return tr
+    except Exception:
+        return tr
+
+
+def contribute(tr, ev, feed=None):
+    """When "Contribute anonymized threat signals" is on, send this computer's own strong local evidence (a BLOCK this
+    machine reached by itself, or a known-bad file) as one anonymized signal. Runs in its own thread; never raises."""
+    try:
+        from . import threatfeed
+        feed = feed or threatfeed.client()
+        if not feed.contributing() or tr.get('local_action') != BLOCK and not ev.get('known_bad'):
+            return False
+        m = threatfeed.SIGNAL_KIND.get(ev.get('type'))
+        if not m:
+            return False
+        kind, signal = m
+        value = ev.get({'ip': 'ip', 'sha256': 'hash', 'domain': 'domain'}[kind])
+        if not value or (kind == 'domain' and not ev.get('lookalike')):
+            return False
+        if kind == 'ip' and is_private(value):
+            return False
+        import threading
+        threading.Thread(target=lambda: feed.report(kind, value, signal, platform='windows' if os.name == 'nt' else 'linux'), daemon=True).start()
+        return True
+    except Exception:
+        return False
 
 
 def app_observe(**ev):
@@ -417,6 +424,12 @@ def app_observe(**ev):
     import socket
     try:
         ev.setdefault('ts', time.time()); ev.setdefault('host', socket.gethostname())
-        return app_engine().observe(ev)
+        tr = app_engine().observe(ev)
+        tr['local_action'] = tr['action']
+        tr = community(tr, ev)
+        if _keep_trace(tr):
+            save_trace(tr)
+        contribute(tr, ev)
+        return tr
     except Exception as e:
-        return {'action': ALLOW, 'text': 'Shared threat memory error: %s' % str(e)[:200], 'risk': 0, 'error': True}
+        return {'action': ALLOW, 'text': 'Threat memory error: %s' % str(e)[:200], 'risk': 0, 'error': True}

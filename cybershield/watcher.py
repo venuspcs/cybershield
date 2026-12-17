@@ -99,15 +99,16 @@ class Watcher(QObject):
 
     # ---------- shared threat memory (1.1.0) ----------
     def threat(self, **ev):
-        """Hand one risk event to the Shared Threat Memory engine in a worker thread (Meko calls must never stall the tray)."""
+        """Hand one risk event to the Threat Memory engine in a worker thread (it must never stall the tray)."""
         def work():
             tr = threatmem.app_observe(**ev)
             if tr.get('error'):
                 rt_log(tr['text']); return
             if tr['action'] != threatmem.ALLOW:
                 rt_log('Shared threat memory: %s' % tr['summary'])
-            if tr['action'] == threatmem.BLOCK and (tr.get('cross_hosts') or tr.get('patterns')):
-                where = ', '.join(tr['cross_hosts']) if tr.get('cross_hosts') else 'a confirmed attacker pattern'
+            if tr['action'] == threatmem.BLOCK and (tr.get('cross_hosts') or tr.get('patterns') or tr.get('community_verified')):
+                where = (', '.join(tr['cross_hosts']) if tr.get('cross_hosts') else
+                         'other CyberShield machines (verified, signed community threat)' if tr.get('community_verified') else 'a confirmed attacker pattern')
                 self.notify_later('Known attacker: %s was already seen on %s. Block it in CyberShield > Intrusion; the full decision trace is in '
                                   'CyberShield > Threat Memory.' % (tr['entity'], where), key='tm' + str(tr['entity']), every=1800)
         threading.Thread(target=work, daemon=True).start()

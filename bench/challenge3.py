@@ -3,14 +3,11 @@
 
 Modes:
   baseline     each detector agent on each machine sees only its own past signals (no shared memory)
-  shared-mock  agents share signals + confirmed patterns through an in-process mock of Meko (offline, for tests)
-  live-meko    agents share through the real Meko datapacks (signals: "CyberShield", patterns: "CyberShield-Patterns")
+  shared       agents share signals + confirmed patterns through one in-process store (offline)
 
-  python3 bench/challenge3.py                       # baseline vs shared-mock, offline
-  python3 bench/challenge3.py --live-meko           # adds the live Meko run (key: --key-file, $CYBERSHIELD_MEKO_KEY,
-                                                    #   /workspace/secrets/cybershield-meko-token or /workspace/secrets/meko-token)
-The key is never printed or logged; it is copied to a private temp folder (mode 600) for the run and removed after."""
-import argparse, json, os, random, shutil, statistics, sys, tempfile, time
+  python3 bench/challenge3.py                       # baseline vs shared, offline
+"""
+import argparse, json, os, random, statistics, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cybershield import threatmem as T  # noqa: E402
@@ -144,15 +141,12 @@ def stream(seed=3):
 
 def run_mode(name, mem, ev, camps, run):
     traces = []
-    eng = T.Engine(mem, run=run, record_traces=(name == 'live-meko'),
-                   trace_filter=lambda tr: tr['action'] != T.ALLOW)
+    eng = T.Engine(mem, run=run, record_traces=False, trace_filter=lambda tr: tr['action'] != T.ALLOW)
     t0 = time.time()
     for i, e in enumerate(ev):
         e2 = {k: v for k, v in e.items() if k not in ('label', 'campaign', 'step', 'last')}
         tr = eng.observe(e2); tr['label'] = e['label']; tr['campaign'] = e.get('campaign'); tr['step'] = e.get('step'); tr['last'] = e.get('last')
         traces.append(tr)
-        if name == 'live-meko' and i % 100 == 0:
-            print('  live-meko: %d/%d events, %.0fs' % (i, len(ev), time.time() - t0), flush=True)
     secs = time.time() - t0
     per = []
     for c in camps:
@@ -191,30 +185,16 @@ def table(results):
             ('completed', 'Attacks that completed'), ('avg_steps_early', 'Average steps early (stopped attacks)'), ('warned_before_completion', 'Warned before the final step'),
             ('false_positive_blocks', 'False-positive blocks (benign)'), ('benign_step_up_warnings', 'Benign step-up warnings'), ('background_blocked', 'Internet background blocked'),
             ('cross_machine_decisions', 'Decisions using another machine\'s signals'), ('memory_searches', 'Memory searches'), ('signals_saved', 'Risk signals saved'),
-            ('patterns_promoted', 'Patterns promoted'), ('traces_saved', 'Decision traces saved to Meko'), ('meko_calls', 'Meko MCP calls'),
-            ('patterns_recalled', 'Pattern hits recalled from Meko'), ('signals_recalled', 'Signal hits recalled from Meko'), ('seconds', 'Run time (s)')]
+            ('patterns_promoted', 'Patterns promoted'), ('seconds', 'Run time (s)')]
     out = ['| Metric | ' + ' | '.join(r['mode'] for r in results) + ' |', '|---|' + '---|' * len(results)]
     for k, lab in keys:
         out.append('| %s | %s |' % (lab, ' | '.join(str(r.get(k, '-')) for r in results)))
     return '\n'.join(out)
 
 
-def find_key(arg):
-    if arg:
-        return open(arg).read().strip()
-    if os.environ.get('CYBERSHIELD_MEKO_KEY'):
-        return os.environ['CYBERSHIELD_MEKO_KEY'].strip()
-    for p in ('/workspace/secrets/cybershield-meko-token', '/workspace/secrets/meko-token'):
-        if os.path.exists(p):
-            return open(p).read().strip()
-    return ''
-
-
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--live-meko', action='store_true', help='also run against the real Meko datapacks')
-    ap.add_argument('--key-file'); ap.add_argument('--seed', type=int, default=3)
-    ap.add_argument('--signals-pack', default='CyberShield'); ap.add_argument('--patterns-pack', default='CyberShield-Patterns')
+    ap.add_argument('--seed', type=int, default=3)
     ap.add_argument('--out', default=os.path.join(os.getcwd(), 'challenge3-out'))
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
@@ -224,33 +204,12 @@ def main():
             f.write(json.dumps(e) + '\n')
     print('stream: %d events (%d attack, %d benign, %d background), %d planted campaigns' % (
         len(ev), sum(e['label'] == 'attack' for e in ev), sum(e['label'] == 'benign' for e in ev), sum(e['label'] == 'background' for e in ev), len(camps)), flush=True)
-    results, pers, wt_src, live = [], {}, None, None
-    for name, mem in (('baseline', T.LocalMemory('agent')), ('shared-mock', T.LocalMemory('shared'))):
+    results, pers, wt_src = [], {}, None
+    for name, mem in (('baseline', T.LocalMemory('agent')), ('shared', T.LocalMemory('shared'))):
         m, per, tr = run_mode(name, mem, ev, camps, ''); results.append(m); pers[name] = per
-        if name == 'shared-mock':
+        if name == 'shared':
             wt_src = tr
-    if a.live_meko:
-        from cybershield import meko
-        key = find_key(a.key_file)
-        if not key:
-            sys.exit('No Meko key found (use --key-file or CYBERSHIELD_MEKO_KEY).')
-        tmp = tempfile.mkdtemp(prefix='cs-meko-'); os.chmod(tmp, 0o700)
-        try:
-            meko.save_key(key, meko.key_path(tmp)); key = None
-            run = 'c3-%d' % int(time.time())
-            client = meko.Meko(cfg=lambda: {'meko_enabled': True, 'meko_signals_pack': a.signals_pack, 'meko_patterns_pack': a.patterns_pack}, data_dir=tmp, node='challenge3-bench')
-            info = client.test()
-            print('live Meko: signals -> "%s", patterns -> "%s"%s, run tag %s' % (info['signals'], info['patterns'], ' (fallback to signals pack)' if info['fallback'] else '', run), flush=True)
-            m, per, tr = run_mode('live-meko', T.MekoMemory(client, run), ev, camps, run)
-            client.flush(); st = client.status()
-            m.update({'meko_calls': st['calls'], 'meko_reads': st['reads'], 'meko_writes': st['writes'], 'signals_synced': st['signals_synced'],
-                      'patterns_synced': st['patterns_synced'], 'traces_synced': st['traces_synced'], 'signals_recalled': st['signals_recalled'],
-                      'patterns_recalled': st['patterns_recalled'], 'tokens_saved': st['tokens_saved'], 'queued': st['queued'], 'last_error': st['last_error'],
-                      'signals_pack': info['signals'], 'patterns_pack': info['patterns'], 'run': run})
-            results.append(m); pers['live-meko'] = per; wt_src = tr; live = m
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-    md = ['# CyberShield Shared Threat Memory: Challenge 3 benchmark', '',
+    md = ['# CyberShield Threat Memory: Challenge 3 benchmark', '',
           'Stream: %d events over 48 hours on 4 machines (%s), %d planted multi-step campaigns.' % (len(ev), ', '.join(HOSTS), len(camps)), '', table(results), '',
           '## Per-campaign (first blocked step / steps early)', '', '| Campaign | Kind | Steps | ' + ' | '.join(pers) + ' |', '|---|---|---|' + '---|' * len(pers)]
     for i, c in enumerate(camps):
@@ -259,7 +218,7 @@ def main():
             p = pers[n][i]
             cells.append('blocked step %d (%d early)' % (p['first_block_step'] + 1, p['steps_early']) if p['stopped'] else 'completed')
         md.append('| %s | %s | %d | %s |' % (c['id'], c['kind'], c['steps'], ' | '.join(cells)))
-    md += ['', '## Decision Trace walkthroughs (%s)' % ('live Meko' if live else 'shared memory, offline mock'), '']
+    md += ['', '## Decision Trace walkthroughs (shared memory, offline)', '']
     for want, t in walkthroughs(wt_src, camps):
         md += ['### %s (%s, event %s)' % (want, t['campaign'] or 'benign', t['id']), '', FENCE, t['text'], FENCE, '']
     rep = '\n'.join(md)

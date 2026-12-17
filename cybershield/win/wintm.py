@@ -1,13 +1,13 @@
-"""Shared Threat Memory for Windows (1.2.0): feeds Windows' own signals into the same engine Linux uses (threatmem.py, with
-Meko when it is turned on in Settings, otherwise memory on this computer only) and applies cross-machine blocks in the
-Windows Firewall when the shared risk says an address is a known attacker.
+"""Threat Memory for Windows (1.2.0; community feed 1.4.0): feeds Windows' own signals into the same engine Linux uses
+(threatmem.py: memory on this computer, plus the signed CyberShield Shared Threat Memory feed when it is turned on in
+Settings) and applies cross-machine blocks in the Windows Firewall for addresses the community feed has verified.
 
 Signals: failed sign-ins from the Security event log (winevents), Microsoft Defender detections (defender), suspicious
 startup entries (autoruns), threats Defender finds in new downloads, and links checked in the Real-time tab.
-Off by default: with Meko off nothing here touches the network. Every function takes observe= and block= so the tests can
+Off by default: with CyberShield Shared Threat Memory off nothing here touches the network. Every function takes observe= and block= so the tests can
 run it without Windows."""
 import hashlib, ipaddress, os
-from .. import threatmem
+from .. import threatmem, threatfeed
 
 BLOCK_MIN_TRIES = 3          # one stray typo never triggers a cross-machine block
 
@@ -24,6 +24,11 @@ def public_ip(ip):
     return not (threatmem.is_private(str(a)) or a.is_unspecified or a.is_multicast or a.is_reserved)
 
 
+def blockable(ip):
+    """Only real internet addresses that are not on the protected list (DNS resolvers, CDNs, update servers) may ever be blocked."""
+    return public_ip(ip) and not threatfeed.protected('ip', str(ipaddress.ip_address(str(ip).strip())))
+
+
 def file_sha256(path, limit=64 * 1024 * 1024):
     try:
         with open(path, 'rb') as f:
@@ -34,9 +39,9 @@ def file_sha256(path, limit=64 * 1024 * 1024):
 
 def failed_logins(by_ip, observe=None, block=None, already=(), can_block=False):
     """by_ip: winevents.failed_logins()['by_ip']. One auth_fail signal per failed attempt (capped) per internet address.
-    When the shared engine says BLOCK because another machine (or a confirmed pattern) already saw this address, and
-    can_block (admin + automatic blocking on), the address is blocked in the Windows Firewall through block(ip).
-    Returns (traces, blocked ips)."""
+    Cross-machine block, only when ALL of these hold: the address is a signed, verified CyberShield Shared Threat Memory
+    threat; it tried at least BLOCK_MIN_TRIES times here; can_block (admin rights + automatic blocking on); it is not
+    already blocked; and it is a real internet address that is not on the protected list. Returns (traces, blocked ips)."""
     traces, blocked = [], []
     for e in by_ip or []:
         ip = str(e.get('ip') or '').strip()
@@ -48,8 +53,9 @@ def failed_logins(by_ip, observe=None, block=None, already=(), can_block=False):
         if not tr:
             continue
         traces.append(tr)
-        if (can_block and block and tr.get('action') == threatmem.BLOCK and (tr.get('cross_hosts') or tr.get('patterns'))
-                and int(e.get('tries') or 0) >= BLOCK_MIN_TRIES and ip not in already):
+        tries_here = max(int(e.get('tries') or 0), int(e.get('total_tries') or 0))
+        if (can_block and block and tr.get('community_verified') is True and tr.get('action') == threatmem.BLOCK
+                and tries_here >= BLOCK_MIN_TRIES and ip not in already and blockable(ip)):
             try:
                 block(ip); blocked.append(ip)
             except Exception:
