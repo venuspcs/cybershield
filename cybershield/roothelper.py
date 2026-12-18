@@ -5,7 +5,7 @@ a root Python any more; it checks this file's owner, mode and SHA-256 before eve
 window over its own stdin/stdout pipe using one JSON object per line, and exits as soon as the window closes (end of input).
 It only performs the fixed actions in ACTIONS, validates every argument itself and never runs a command it was given.
 Runs in Python isolated mode (-I: no PYTHONPATH, no user site-packages, no script-folder imports). Standard library only."""
-import hashlib, ipaddress, json, os, pwd, re, secrets, stat, subprocess, sys, tempfile, threading
+import hashlib, ipaddress, json, os, pwd, re, secrets, stat, subprocess, sys, tempfile, threading, time
 
 os.environ.update({'PATH': '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8',
                    'DEBIAN_FRONTEND': 'noninteractive', 'APT_LISTCHANGES_FRONTEND': 'none'})
@@ -19,7 +19,7 @@ F2B_FILE = '/etc/fail2ban/jail.d/cybershield.local'
 RKH_FILE = '/etc/rkhunter.d/cybershield.conf'
 SPLIT_TABLE = 'cybershield_split'
 CALLER_UID = int(os.environ.get('PKEXEC_UID') or os.getuid())
-HELPER_VERSION = '1.2.0'
+HELPER_VERSION = '1.4.1'
 STATE_DIR = '/run/cybershield'                 # root-only (0700); was a predictable file in world-writable /dev/shm before 1.2.0
 QDIR = '/var/lib/cybershield/quarantine'       # root-only (0700) quarantine for files the window itself cannot move
 QLEDGER = QDIR + '/ledger.json'                # the only record restores trust: original path, owner and mode, written by root
@@ -132,6 +132,93 @@ def write(path, text, mode=0o644):
         raise
 
 
+# ---------- AppArmor and freshclam (1.4.1) ----------
+# Debian 13 / Ubuntu ship an AppArmor profile for freshclam (/etc/apparmor.d/usr.bin.freshclam) that only lets it read
+# /etc/clamav/freshclam.conf, so freshclam refused CyberShield's own config:
+#   ERROR: Can't open/parse the config file /etc/cybershield/freshclam.conf
+# The profile ends with '#include if exists <local/usr.bin.freshclam>', the place Debian provides for local additions.
+# CyberShield adds exactly one read-only rule there, then reloads the profile. Fixed paths only; nothing comes from the window.
+AA_PROFILE = '/etc/apparmor.d/usr.bin.freshclam'
+AA_LOCAL_DIR = '/etc/apparmor.d/local'
+AA_LOCAL = AA_LOCAL_DIR + '/usr.bin.freshclam'
+AA_RULE = '/etc/cybershield/freshclam.conf r,'
+
+
+def _read_regular_nofollow(path, limit=1 << 20):
+    """Reads a regular file without following a symlink; returns None if it does not exist."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        raise Fail('Cannot safely read %s: %s' % (path, e.strerror))
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise Fail('Refusing %s: it is not a regular file.' % path)
+        data = b''
+        while len(data) < limit:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            data += chunk
+        return data.decode('utf-8', 'replace')
+    finally:
+        os.close(fd)
+
+
+def _has_rule(text, rule):
+    want = rule.replace(' ', '')
+    for line in text.splitlines():
+        s = line.split('#', 1)[0].strip().replace(' ', '')
+        if s == want:
+            return True
+    return False
+
+
+def ensure_freshclam_apparmor(rid=None):
+    """Idempotently allows freshclam to read /etc/cybershield/freshclam.conf under AppArmor. Returns a short note or ''."""
+    try:
+        st = os.lstat(AA_PROFILE)
+    except OSError:
+        return ''                                   # no AppArmor profile for freshclam on this system
+    if not stat.S_ISREG(st.st_mode):
+        return ''
+    profile = _read_regular_nofollow(AA_PROFILE) or ''
+    if 'local/usr.bin.freshclam' not in profile:
+        return ''                                   # this profile has no local include; do not touch it
+    secure_dir(AA_LOCAL_DIR)                        # refuses symlinks and folders other users can write
+    old = _read_regular_nofollow(AA_LOCAL)
+    changed = False
+    if old is None or not _has_rule(old, AA_RULE):
+        text = old or ''
+        if text and not text.endswith('\n'):
+            text += '\n'
+        if not text:
+            text = '# Local additions to the freshclam AppArmor profile.\n'
+        text += '# Added by CyberShield: lets freshclam read CyberShield\'s own virus-definition settings.\n' + AA_RULE + '\n'
+        write(AA_LOCAL, text, 0o644)
+        changed = True
+    else:
+        st = os.lstat(AA_LOCAL)
+        if st.st_uid == 0 and (st.st_mode & 0o7777) != 0o644:
+            os.chmod(AA_LOCAL, 0o644)
+    parser = which('apparmor_parser')
+    if changed and parser and _apparmor_enabled():
+        rc, out, err = run([parser, '-r', AA_PROFILE], timeout=60)
+        if rc != 0:
+            return 'Could not reload the freshclam AppArmor profile: ' + (err or out)[-300:]
+    return 'Allowed freshclam to read CyberShield\'s settings under AppArmor.' if changed else ''
+
+
+def _apparmor_enabled():
+    try:
+        with open('/sys/module/apparmor/parameters/enabled') as f:
+            return f.read(1).upper() == 'Y'
+    except OSError:
+        return False
+
+
 # ---------- validation ----------
 def v_ip(x):
     x = str(x).strip()
@@ -172,6 +259,7 @@ def a_freshclam(a, rid):
     for d in ('/var/lib/clamav', '/var/db/clamav', '/var/lib/clamav/db'):
         if os.path.isdir(d):
             dbdir = d; break
+    ensure_freshclam_apparmor(rid)
     # CyberShield's own config: no NotifyClamd (there's no clamd daemon to tell), no shared log file to fight over.
     write(FRESHCLAM_CONF, 'DatabaseDirectory %s\nDatabaseOwner %s\nDatabaseMirror database.clamav.net\nDNSDatabaseInfo current.cvd.clamav.net\n'
           'ConnectTimeout 30\nReceiveTimeout 120\nBytecode yes\nLogTime no\n' % (dbdir, owner))
@@ -266,8 +354,49 @@ def setup_fail2ban(rid):
         os.remove(F2B_FILE)
         raise Fail('fail2ban rejected the settings, so they were removed: ' + (out + err)[-400:])
     run(['systemctl', 'enable', 'fail2ban'], timeout=60)
-    run(['systemctl', 'restart', 'fail2ban'], timeout=120)
+    rc, out, err = run(['systemctl', 'restart', 'fail2ban'], timeout=120)
+    restart_rc, restart_msg = rc, (err or out).strip()
+    # 1.4.1: never claim fail2ban is on unless it really started. Wait up to ~10 s for the service to be active and its
+    # control socket to answer (fail2ban can exit right after start, e.g. exit 255 on a Python error).
+    ok = False
+    for _ in range(20):
+        if fail2ban_alive():
+            ok = True; break
+        time.sleep(0.5)
+    if not ok:
+        raise Fail('fail2ban did not start, so automatic blocking is OFF. ' + fail2ban_diagnosis(restart_rc, restart_msg))
     return 'fail2ban is on: 5 failed logins in 10 minutes = blocked for an hour; repeat offenders are blocked for a week.'
+
+
+F2B_SOCKETS = ('/run/fail2ban/fail2ban.sock', '/var/run/fail2ban/fail2ban.sock')
+
+
+def fail2ban_alive():
+    rc, out, _ = run(['systemctl', 'is-active', 'fail2ban'], timeout=15)
+    if out.strip() != 'active':
+        return False
+    if not any(os.path.exists(s) for s in F2B_SOCKETS):
+        return False
+    rc, out, _ = run(['fail2ban-client', 'ping'], timeout=15)
+    return rc == 0
+
+
+def fail2ban_diagnosis(restart_rc, restart_msg):
+    parts = []
+    if restart_rc != 0:
+        parts.append('Restart failed (code %s)%s.' % (restart_rc, ': ' + restart_msg[-300:] if restart_msg else ''))
+    rc, out, _ = run(['systemctl', 'is-active', 'fail2ban'], timeout=15)
+    parts.append('Service state: %s.' % (out.strip() or 'unknown'))
+    rc, jout, _ = run(['journalctl', '-u', 'fail2ban', '-n', '15', '--no-pager', '-o', 'cat'], timeout=30)
+    jout = (jout or '').strip()
+    if jout:
+        parts.append('Last log lines:\n' + jout[-1200:])
+    if 'asyncore' in jout:
+        parts.append('Hint: this looks like the known Debian 13 / Python 3.13 problem where a leftover asyncore module '
+                     'stops fail2ban-server. See the fail2ban log for details.')
+    else:
+        parts.append('Hint: run "sudo journalctl -u fail2ban -n 30" and "sudo fail2ban-client -t" to see why it stopped.')
+    return ' '.join(parts)
 
 
 def listening_ports():

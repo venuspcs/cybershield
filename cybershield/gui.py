@@ -1,4 +1,4 @@
-"""CyberShield window (PyQt6). AIME design: opens to About with the Donate section; Donate button always in the bottom right.
+"""CyberShield window (PyQt6). AIME design: opens to About with the Donate section on first run only (1.4.1); Donate button always in the bottom right.
 The window never runs as root: one sign-in at launch starts the root helper (root.py) for the whole session."""
 import html, os, re, sys, threading, time
 from PyQt6.QtCore import Qt, QTimer, QUrl, QObject, QProcess, QFileSystemWatcher, pyqtSignal
@@ -13,11 +13,101 @@ from . import (APP_ID, APP_NAME, VERSION, BUILD_LABEL, DONATE_URL, SOURCE_URL, B
 from .paths import asset, data_dir, downloads_dir
 from .sections import VerticalSection, scroll_vertical
 
+# 1.4.1: Light/Dark theme support that follows the system (KDE kdeglobals, GTK, Windows, Qt color scheme), with live switching,
+# and first-run-only About/Donate (later launches open the Status tab). Same behavior Cyberdeck OS 2.0 added to CyberShield.
 COLORS = {
-    'normal': dict(bg='#06090b', panel='#0b1115', panel2='#0f171c', line='#134039', text='#d3efe9', dim='#7ea39b', accent='#00ffcc', accent_dk='#00a98a', warn='#ffb000', bad='#ff5c5c', sel_fg='#00130f'),
+    'dark': dict(bg='#06090b', panel='#0b1115', panel2='#0f171c', line='#134039', text='#d3efe9', dim='#7ea39b', accent='#00ffcc', accent_dk='#00a98a', warn='#ffb000', bad='#ff5c5c', sel_fg='#00130f'),
+    'light': dict(bg='#f4f7f8', panel='#ffffff', panel2='#e6eef0', line='#b8cbd0', text='#122026', dim='#4b636b', accent='#006e58', accent_dk='#005645', warn='#9e5f00', bad='#c62828', sel_fg='#ffffff'),
     'high': dict(bg='#000000', panel='#000000', panel2='#0a0a0a', line='#ffffff', text='#ffffff', dim='#e0e0e0', accent='#00ffff', accent_dk='#00cccc', warn='#ffd400', bad='#ff6b6b', sel_fg='#000000'),
 }
+COLORS['normal'] = COLORS['dark']
 RISK_COLORS = {risk.HIGH: '#ff5c5c', risk.MEDIUM: '#ffb000', risk.LOW: '#7ec8ff', risk.SAFE: '#00ffcc'}
+
+
+def _windows_theme():
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Themes\Personalize') as k:
+            v, _ = winreg.QueryValueEx(k, 'AppsUseLightTheme')
+        return 'light' if int(v) else 'dark'
+    except Exception:
+        return None
+
+
+def detect_system_theme():
+    if sys.platform == 'win32':
+        w = _windows_theme()
+        if w:
+            return w
+    cfg = os.environ.get('XDG_CONFIG_HOME') or os.path.join(os.path.expanduser('~'), '.config')
+    kde = os.path.join(cfg, 'kdeglobals')
+    try:
+        section = ''
+        with open(kde, encoding='utf-8', errors='replace') as fh:
+            for raw in fh:
+                line = raw.strip()
+                if line.startswith('[') and line.endswith(']'):
+                    section = line[1:-1]
+                elif '=' in line and section in ('General', 'UiSettings'):
+                    k, v = line.split('=', 1)
+                    if k.strip() == 'ColorScheme':
+                        lv = v.strip().lower()
+                        if any(tok in lv for tok in ('light', 'daybreak', 'classic')):
+                            return 'light'
+                        if any(tok in lv for tok in ('dark', 'night')):
+                            return 'dark'
+    except OSError:
+        pass
+    for gdir in ('gtk-3.0', 'gtk-4.0'):
+        try:
+            with open(os.path.join(cfg, gdir, 'settings.ini'), encoding='utf-8', errors='replace') as fh:
+                for raw in fh:
+                    line = raw.strip().lower()
+                    if line.startswith('gtk-application-prefer-dark-theme'):
+                        val = line.split('=', 1)[1].strip()
+                        if val in ('0', 'false', 'no'):
+                            return 'light'
+                        if val in ('1', 'true', 'yes'):
+                            return 'dark'
+        except OSError:
+            pass
+    try:
+        cs = QGuiApplication.styleHints().colorScheme()
+        if cs == Qt.ColorScheme.Light:
+            return 'light'
+        if cs == Qt.ColorScheme.Dark:
+            return 'dark'
+    except Exception:
+        pass
+    return 'dark'
+
+
+def resolve_colors(pref=None):
+    if pref in ('light', 'dark', 'high'):
+        return COLORS[pref]
+    return COLORS[detect_system_theme()]
+
+
+def _first_run_about():
+    """True only the first time CyberShield opens for this user (shows About/Donate once); later launches open Status."""
+    flag = os.path.join(data_dir(), 'about_seen')
+    try:
+        os.lstat(flag)
+        return False
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return True
+    try:
+        os.makedirs(data_dir(), mode=0o700, exist_ok=True)
+        fd = os.open(flag, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+        try:
+            os.write(fd, b'1\n')
+        finally:
+            os.close(fd)
+    except OSError:
+        pass
+    return True
 NFT_TEMPLATE = '''table inet cybershield {
   # Your own nftables rules. They live in their own table, so ufw and fail2ban keep working.
   # Example: drop everything from one address
@@ -153,7 +243,7 @@ class Window(QMainWindow):
     def __init__(self, screenshot_mode=False):
         super().__init__()
         self.s = S.load(); self.quitting = False; self.shot = screenshot_mode
-        self.c = COLORS.get(self.s.get('theme'), COLORS['normal'])
+        self.c = resolve_colors(self.s.get('theme'))
         self.bridge = Bridge(); self.bridge.done.connect(lambda cb, res: cb(res)); self.bridge.line.connect(lambda cb, l: cb(l))
         self.scan_job = None; self.status = {}; self.defs = None; self.comp_rows = []; self.busy = set()
         self.setWindowTitle('%s %s' % (APP_NAME, VERSION) + (' (%s)' % BUILD_LABEL if BUILD_LABEL else ''))
@@ -166,14 +256,16 @@ class Window(QMainWindow):
         self.tabs = QTabWidget(); self.tabs.setUsesScrollButtons(True); self.setCentralWidget(self.tabs)
         for b in self.builders():
             b()
-        self.tabs.setCurrentIndex(0)   # opens to About (donations), like AIME
+        self._start_tab = 0 if (screenshot_mode or _first_run_about()) else 1   # 1.4.1: About/Donate on first run only, then Status
+        self.tabs.setCurrentIndex(self._start_tab)
         don = QPushButton('\u2764 Donate'); don.setStyleSheet('QPushButton { font-weight: bold; background: #ffb000; color: #111; border-radius: 6px; padding: 2px 10px; }')
         don.clicked.connect(lambda: self.tabs.setCurrentIndex(0)); self.statusBar().addPermanentWidget(don)   # always visible, bottom right
         self.sb = QLabel(''); self.statusBar().addWidget(self.sb)
         self.rtw = QFileSystemWatcher(self); self.rtw.fileChanged.connect(lambda _: self.refresh_rt_log())
         self.dlw = QFileSystemWatcher(self); self.dlw.directoryChanged.connect(self.vpn_dl_changed)
         self.show()
-        QTimer.singleShot(0, lambda: self.tabs.setCurrentIndex(0))
+        QTimer.singleShot(0, lambda: self.tabs.setCurrentIndex(self._start_tab))
+        self._setup_theme_watch()
         self.refresh_quarantine(); self.refresh_reports(); self.refresh_rt_log()
         if not screenshot_mode:
             QTimer.singleShot(250, self.start_admin)
@@ -189,6 +281,29 @@ class Window(QMainWindow):
     def builders(self):
         return [self.build_about, self.build_status, self.build_scan, self.build_quarantine, self.build_reports, self.build_firewall,
                 self.build_intrusion, self.build_rootkit, self.build_vpn, self.build_realtime, self.build_threatmem, self.build_settings]
+
+    def _setup_theme_watch(self):
+        cfg = os.environ.get('XDG_CONFIG_HOME') or os.path.join(os.path.expanduser('~'), '.config')
+        self._tw = QFileSystemWatcher(self)
+        for p in (cfg, os.path.join(cfg, 'kdeglobals'), os.path.join(cfg, 'gtk-3.0', 'settings.ini')):
+            if os.path.exists(p):
+                self._tw.addPath(p)
+        self._tw.fileChanged.connect(lambda _p: QTimer.singleShot(80, self._apply_theme))
+        self._tw.directoryChanged.connect(lambda _p: QTimer.singleShot(80, self._apply_theme))
+        try:
+            QGuiApplication.styleHints().colorSchemeChanged.connect(lambda _cs: self._apply_theme())
+        except Exception:
+            pass
+
+    def _apply_theme(self):
+        cfg = os.environ.get('XDG_CONFIG_HOME') or os.path.join(os.path.expanduser('~'), '.config')
+        kde = os.path.join(cfg, 'kdeglobals')
+        if hasattr(self, '_tw') and os.path.exists(kde) and kde not in self._tw.files():
+            self._tw.addPath(kde)
+        self.c = resolve_colors(self.s.get('theme'))
+        app = QApplication.instance()
+        if app is not None:
+            app.setStyleSheet(qss(self.c))
 
     # ---------- helpers ----------
     def add_tab(self, w, name):
@@ -1140,9 +1255,11 @@ class Window(QMainWindow):
     # ---------- Settings ----------
     def build_settings(self):
         w = QWidget(); f = QFormLayout(w)
-        th = QComboBox(); th.addItems(['normal', 'high']); th.setCurrentText(self.s.get('theme', 'normal'))
-        th.currentTextChanged.connect(lambda t: (self.set_opt('theme', t), QApplication.instance().setStyleSheet(qss(COLORS[t]))))
-        f.addRow('Theme (high = high contrast)', th)
+        th = QComboBox(); th.addItems(['auto', 'light', 'dark', 'high'])
+        cur_th = self.s.get('theme', 'auto')
+        th.setCurrentText('auto' if cur_th not in ('light', 'dark', 'high') else cur_th)
+        th.currentTextChanged.connect(lambda t: (self.set_opt('theme', t), self._apply_theme()))
+        f.addRow('Theme (auto = follow system)', th)
         al = QCheckBox('Start background protection when I log in (tray icon, intrusion alerts, Downloads/USB watch, scheduled scans)')
         al.setChecked(autostart.enabled()); al.toggled.connect(lambda on: (autostart.set_enabled(on), self.set_opt('background', on)))
         f.addRow(al)
@@ -1337,7 +1454,7 @@ class Window(QMainWindow):
 def run():
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName(APP_NAME); app.setDesktopFileName(APP_ID)
-    s = S.load(); app.setStyleSheet(qss(COLORS.get(s.get('theme'), COLORS['normal'])))
+    s = S.load(); app.setStyleSheet(qss(resolve_colors(s.get('theme'))))
     w = Window()
     rc = app.exec()
     root.CLIENT.stop()
@@ -1377,7 +1494,7 @@ def open_link(url):
     if r['level'] == 'ok':
         linkguard.open_in_browser(url); return 0
     app = QApplication.instance() or QApplication(sys.argv)
-    app.setStyleSheet(qss(COLORS.get(S.load().get('theme'), COLORS['normal'])))
+    app.setStyleSheet(qss(resolve_colors(S.load().get('theme'))))
     mb = QMessageBox(); mb.setWindowTitle('CyberShield Link Guard')
     mb.setIcon(QMessageBox.Icon.Critical if r['level'] == 'bad' else QMessageBox.Icon.Warning)
     mb.setText('<b>%s</b><br>%s' % ('This link looks dangerous.' if r['level'] == 'bad' else 'Be careful with this link.', url[:300]))

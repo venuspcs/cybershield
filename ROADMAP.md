@@ -1,5 +1,9 @@
 # CyberShield Roadmap
 
+## Version 1.4.1: 18 December 2026
+
+A fix-and-polish release: virus-definition updates fixed on Debian 13 and Cyberdeck OS 2.0 (AppArmor), truthful fail2ban status when it fails to start, Light/Dark theme support that follows the system, and About/Donate only on the first run.
+
 ## Version 1.4: CyberShield Shared Threat Memory
 
 CyberShield 1.4 replaces the third-party memory service with CyberShield's own free, public, signed community threat feed.

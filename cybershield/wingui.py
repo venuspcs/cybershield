@@ -533,9 +533,11 @@ class WinWindow(G.Window):
     # ---------- Settings ----------
     def w_settings(self):
         w = QWidget(); f = QFormLayout(w)
-        th = QComboBox(); th.addItems(['normal', 'high']); th.setCurrentText(self.s.get('theme', 'normal'))
-        th.currentTextChanged.connect(lambda t: (self.set_opt('theme', t), QApplication.instance().setStyleSheet(qss(COLORS[t]))))
-        f.addRow('Theme (high = high contrast)', th)
+        th = QComboBox(); th.addItems(['auto', 'light', 'dark', 'high'])
+        cur_th = self.s.get('theme', 'auto')
+        th.setCurrentText('auto' if cur_th not in ('light', 'dark', 'high') else cur_th)
+        th.currentTextChanged.connect(lambda t: (self.set_opt('theme', t), self._apply_theme()))
+        f.addRow('Theme (auto = follow Windows)', th)
         f.addRow('App folder', label(data_dir()))
         f.addRow('This computer', label('Windows %s, %s' % (sys.getwindowsversion().build if hasattr(sys, 'getwindowsversion') else '?', H.arch())))
         f.addRow('Admin rights', label('yes (one prompt at launch)' if H.is_admin() else 'no: admin features are off this session'))
@@ -585,7 +587,7 @@ def run():
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
     except Exception:
         pass
-    s = S.load(); app.setStyleSheet(qss(COLORS.get(s.get('theme'), COLORS['normal'])))
+    s = S.load(); app.setStyleSheet(qss(G.resolve_colors(s.get('theme'))))
     w = WinWindow()
     return app.exec()
 

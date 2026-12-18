@@ -38,18 +38,19 @@ footer{color:var(--dim);text-align:center;padding:40px 0 80px}
 </header>
 
 <h2>Download</h2>
-<p>CyberShield 1.4.0 is the current version, with ready-to-install files for all four platforms on the <a href="https://github.com/venuspcs/cybershield/releases/tag/v1.4.0">releases page</a>.</p>
+<p><b>New in 1.4.1:</b> virus-definition updates now work on Debian 13 and Cyberdeck OS 2.0 (AppArmor), automatic blocking reports fail2ban truthfully when it fails to start, CyberShield follows your system's Light or Dark theme, and the About/Donate page opens only on the first run. The Donate button stays in the bottom right.</p>
+<p>CyberShield 1.4.1 is the current version, with ready-to-install files for all four platforms on the <a href="https://github.com/venuspcs/cybershield/releases/tag/v1.4.1">releases page</a>.</p>
 <div class="dl">
 <div class="card"><h3>Windows (x64)</h3><small>Most Intel and AMD PCs and laptops</small><br>
-<a class="btn main" href="https://github.com/venuspcs/cybershield/releases/download/v1.4.0/CyberShield-1.4.0-windows-x64-setup.exe">Download installer</a><a class="btn" href="https://github.com/venuspcs/cybershield/releases/download/v1.4.0/CyberShield-1.4.0-windows-x64.zip">Portable zip</a></div>
+<a class="btn main" href="https://github.com/venuspcs/cybershield/releases/download/v1.4.1/CyberShield-1.4.1-windows-x64-setup.exe">Download installer</a><a class="btn" href="https://github.com/venuspcs/cybershield/releases/download/v1.4.1/CyberShield-1.4.1-windows-x64.zip">Portable zip</a></div>
 <div class="card"><h3>Windows on ARM</h3><small>Snapdragon laptops and Raspberry Pi 5</small><br>
-<a class="btn main" href="https://github.com/venuspcs/cybershield/releases/download/v1.4.0/CyberShield-1.4.0-windows-arm64-setup.exe">Download installer</a><a class="btn" href="https://github.com/venuspcs/cybershield/releases/download/v1.4.0/CyberShield-1.4.0-windows-arm64.zip">Portable zip</a></div>
+<a class="btn main" href="https://github.com/venuspcs/cybershield/releases/download/v1.4.1/CyberShield-1.4.1-windows-arm64-setup.exe">Download installer</a><a class="btn" href="https://github.com/venuspcs/cybershield/releases/download/v1.4.1/CyberShield-1.4.1-windows-arm64.zip">Portable zip</a></div>
 <div class="card"><h3>GNU/Linux (x86-64)</h3><small>Flatpak for any distribution</small><br>
-<a class="btn main" href="https://github.com/venuspcs/cybershield/releases/download/v1.4.0/CyberShield-1.4.0-x86_64.flatpak">Download Flatpak</a></div>
+<a class="btn main" href="https://github.com/venuspcs/cybershield/releases/download/v1.4.1/CyberShield-1.4.1-x86_64.flatpak">Download Flatpak</a></div>
 <div class="card"><h3>GNU/Linux (ARM64)</h3><small>Raspberry Pi 5 and other ARM64 boards</small><br>
-<a class="btn main" href="https://github.com/venuspcs/cybershield/releases/download/v1.4.0/CyberShield-1.4.0-aarch64.flatpak">Download Flatpak</a></div>
+<a class="btn main" href="https://github.com/venuspcs/cybershield/releases/download/v1.4.1/CyberShield-1.4.1-aarch64.flatpak">Download Flatpak</a></div>
 </div>
-<p>Checksums: <a href="https://github.com/venuspcs/cybershield/releases/download/v1.4.0/SHA256SUMS.txt">SHA256SUMS.txt</a>. Release notes: <a href="https://github.com/venuspcs/cybershield/releases/tag/v1.4.0">CyberShield 1.4.0</a>. Source code: <a href="https://github.com/venuspcs/cybershield">github.com/venuspcs/cybershield</a>.</p>
+<p>Checksums: <a href="https://github.com/venuspcs/cybershield/releases/download/v1.4.1/SHA256SUMS.txt">SHA256SUMS.txt</a>. Release notes: <a href="https://github.com/venuspcs/cybershield/releases/tag/v1.4.1">CyberShield 1.4.1</a>. Source code: <a href="https://github.com/venuspcs/cybershield">github.com/venuspcs/cybershield</a>.</p>
 
 <h2>What it does</h2>
 <div class="feat">
@@ -132,8 +133,8 @@ footer{color:var(--dim);text-align:center;padding:40px 0 80px}
 <pre>sudo apt install flatpak
 sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo</pre></li>
 <li>Install the bundle you downloaded system-wide (recommended: its files then live in a root-owned folder nothing running as you can change):
-<pre>sudo flatpak install ./CyberShield-1.4.0-x86_64.flatpak     # Intel or AMD
-sudo flatpak install ./CyberShield-1.4.0-aarch64.flatpak    # ARM64 / Raspberry Pi 5</pre></li>
+<pre>sudo flatpak install ./CyberShield-1.4.1-x86_64.flatpak     # Intel or AMD
+sudo flatpak install ./CyberShield-1.4.1-aarch64.flatpak    # ARM64 / Raspberry Pi 5</pre></li>
 <li>Open <b>CyberShield</b> from your app menu, or run <code>flatpak run io.github.venuspcs.CyberShield</code>.</li>
 <li>On the Status tab, press <b>Install everything missing</b>. Your computer asks for your password once.</li>
 </ol>
