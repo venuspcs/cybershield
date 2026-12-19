@@ -10,6 +10,10 @@ CyberShield puts antivirus scanning, a firewall you can actually read, break-in 
 
 **New in CyberShield 1.4.0: Verified Shared Threat Memory.** CyberShield now has its own free, public community threat feed, built on our own Cloudflare infrastructure. Every feed and lookup answer is **digitally signed (Ed25519)**. A threat is shared only after several independent CyberShield machines on different networks and providers reported it (a multi-network quorum), it passed the protected allowlist, and an AI review found no sign of a false positive or a poisoning attempt. No account, no API key, no third party, and it is off by default.
 
+**Watch the walkthrough:** [Cyberdeck OS 2: Your Private Digital Fortress on YouTube](https://youtu.be/j5BixHKhTME) (CyberShield 1.4.1 starts at [04:21](https://youtu.be/j5BixHKhTME?t=261))
+
+[![Watch Cyberdeck OS 2: Your Private Digital Fortress on YouTube](https://img.youtube.com/vi/j5BixHKhTME/hqdefault.jpg)](https://youtu.be/j5BixHKhTME)
+
 **Watch the demo:** [CyberShield 1.4.0 Shared Threat Memory on YouTube](https://youtu.be/iWJcDY4XgBk)
 
 ## Download
