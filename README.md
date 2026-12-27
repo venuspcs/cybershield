@@ -1,5 +1,7 @@
 # CyberShield
 
+> **[💖 Help me keep this free - Sponsor Now →](https://github.com/sponsors/venuspcs)**
+
 **One free app that keeps your computer safe, in plain language. For GNU/Linux and Windows, on Intel/AMD (x86-64) and ARM64.**
 
 CyberShield puts antivirus scanning, a firewall you can actually read, break-in alerts with automatic blocking, rootkit checks and a free VPN in one simple window. No account, no subscription, no tracking, no ads. It is free and open source, built by a disabled Navy veteran with no company behind it.
