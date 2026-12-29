@@ -1,11 +1,11 @@
 """CyberShield window (PyQt6). AIME design: opens to About with the Donate section on first run only (1.4.1); Donate button always in the bottom right.
 The window never runs as root: one sign-in at launch starts the root helper (root.py) for the whole session."""
 import html, os, re, sys, threading, time
-from PyQt6.QtCore import Qt, QTimer, QUrl, QObject, QProcess, QFileSystemWatcher, pyqtSignal
+from PyQt6.QtCore import Qt, QTimer, QUrl, QObject, QProcess, QFileSystemWatcher, QPoint, QRect, QSize, pyqtSignal
 from PyQt6.QtGui import QDesktopServices, QIcon, QPixmap, QGuiApplication
 from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
                              QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QTabWidget, QTimeEdit, QListWidget, QListWidgetItem,
-                             QTableWidget, QTableWidgetItem, QHeaderView, QVBoxLayout, QWidget, QAbstractItemView, QGroupBox, QSplitter, QInputDialog)
+                             QTableWidget, QTableWidgetItem, QHeaderView, QVBoxLayout, QWidget, QAbstractItemView, QGroupBox, QSplitter, QInputDialog, QLayout, QSizePolicy)
 from PyQt6.QtCore import QTime
 from . import (APP_ID, APP_NAME, VERSION, BUILD_LABEL, DONATE_URL, SOURCE_URL, BUG_URL, SITE_URL, PROTON_DOWNLOADS_URL, PROTON_SIGNUP_URL,
                settings as S, host, root, clamav, quarantine, firewall, intrusion, rootkit, vpn, linkcheck, linkguard, components, autostart, reports, risk, watcher,
@@ -16,12 +16,40 @@ from .sections import VerticalSection, scroll_vertical
 # 1.4.1: Light/Dark theme support that follows the system (KDE kdeglobals, GTK, Windows, Qt color scheme), with live switching,
 # and first-run-only About/Donate (later launches open the Status tab). Same behavior Cyberdeck OS 2.0 added to CyberShield.
 COLORS = {
-    'dark': dict(bg='#06090b', panel='#0b1115', panel2='#0f171c', line='#134039', text='#d3efe9', dim='#7ea39b', accent='#00ffcc', accent_dk='#00a98a', warn='#ffb000', bad='#ff5c5c', sel_fg='#00130f'),
-    'light': dict(bg='#f4f7f8', panel='#ffffff', panel2='#e6eef0', line='#b8cbd0', text='#122026', dim='#4b636b', accent='#006e58', accent_dk='#005645', warn='#9e5f00', bad='#c62828', sel_fg='#ffffff'),
-    'high': dict(bg='#000000', panel='#000000', panel2='#0a0a0a', line='#ffffff', text='#ffffff', dim='#e0e0e0', accent='#00ffff', accent_dk='#00cccc', warn='#ffd400', bad='#ff6b6b', sel_fg='#000000'),
+    'dark': dict(
+        mode='dark', bg='#0d1117', panel='#161b22', panel2='#1f2630', line='#30363d', line_strong='#48535f',
+        text='#e6edf3', dim='#9fb1be', accent='#2dd4bf', accent_dk='#14b8a6', on_primary='#04221d',
+        warn='#f2c14e', bad='#ff7b72', info='#79c0ff', sel_fg='#04221d', focus='#58a6ff',
+        donate_bg='#f2b01e', donate_fg='#111827', donate_border='#d9970c',
+    ),
+    'light': dict(
+        mode='light', bg='#f6f8fa', panel='#ffffff', panel2='#eaf0f4', line='#cbd5e1', line_strong='#94a3b8',
+        text='#111827', dim='#475569', accent='#006e58', accent_dk='#005645', on_primary='#ffffff',
+        warn='#8a5200', bad='#b3261e', info='#0b5fff', sel_fg='#ffffff', focus='#0b5fff',
+        donate_bg='#f2b01e', donate_fg='#111827', donate_border='#b87b00',
+    ),
+    'high': dict(
+        mode='high', bg='#000000', panel='#000000', panel2='#121212', line='#ffffff', line_strong='#ffffff',
+        text='#ffffff', dim='#e6e6e6', accent='#00ffff', accent_dk='#00d4d4', on_primary='#000000',
+        warn='#ffd400', bad='#ff6b6b', info='#66d9ff', sel_fg='#000000', focus='#ffd400',
+        donate_bg='#ffd400', donate_fg='#000000', donate_border='#ffffff',
+    ),
 }
 COLORS['normal'] = COLORS['dark']
-RISK_COLORS = {risk.HIGH: '#ff5c5c', risk.MEDIUM: '#ffb000', risk.LOW: '#7ec8ff', risk.SAFE: '#00ffcc'}
+RISK_COLORS = {risk.HIGH: '#ff7b72', risk.MEDIUM: '#f2c14e', risk.LOW: '#79c0ff', risk.SAFE: '#2dd4bf'}
+
+
+def risk_colors(c=None):
+    c = c or COLORS['dark']
+    return {risk.HIGH: c['bad'], risk.MEDIUM: c['warn'], risk.LOW: c['info'], risk.SAFE: c['accent']}
+
+
+def font_scale():
+    try:
+        v = float(os.environ.get('CYBERSHIELD_FONT_SCALE', '1.0'))
+        return max(0.8, min(2.5, v))
+    except (ValueError, TypeError):
+        return 1.0
 
 
 def _windows_theme():
@@ -121,20 +149,266 @@ NFT_TEMPLATE = '''table inet cybershield {
 ADMIN_OFF = 'Admin features are off for this session because the sign-in at launch was cancelled. Close and reopen CyberShield to turn them on.'
 
 
-def qss(c):
-    return f'''QWidget {{ background: {c['bg']}; color: {c['text']}; font-size: 11pt; }}
-QTabWidget::pane {{ border: 1px solid {c['line']}; }} QTabBar::tab {{ background: {c['panel']}; padding: 7px 10px; border: 1px solid {c['line']}; }}
-QTabBar::tab:selected {{ background: {c['panel2']}; color: {c['accent']}; border-bottom: 2px solid {c['accent']}; }}
-#sectionGrip {{ background: {c['panel2']}; border-bottom: 2px solid {c['accent_dk']}; border-radius: 3px; }} #sectionGrip:hover, #sectionGrip:focus {{ border-bottom-color: {c['accent']}; }}
-QPushButton {{ background: {c['panel2']}; border: 1px solid {c['accent_dk']}; border-radius: 6px; padding: 6px 12px; }}
-QPushButton:hover {{ border-color: {c['accent']}; color: {c['accent']}; }} QPushButton:disabled {{ color: {c['dim']}; border-color: {c['line']}; }}
-QLineEdit, QPlainTextEdit, QSpinBox, QComboBox, QListWidget, QTableWidget, QTimeEdit {{ background: {c['panel']}; border: 1px solid {c['line']}; border-radius: 5px; padding: 4px; }}
-QTableWidget::item:selected, QListWidget::item:selected {{ background: {c['accent']}; color: {c['sel_fg']}; }}
-QHeaderView::section {{ background: {c['panel2']}; color: {c['accent']}; border: 1px solid {c['line']}; padding: 4px; }}
-QGroupBox {{ border: 1px solid {c['line']}; border-radius: 8px; margin-top: 14px; padding: 8px; }} QGroupBox::title {{ color: {c['accent']}; subcontrol-origin: margin; left: 10px; }}
-QProgressBar {{ border: 1px solid {c['line']}; border-radius: 5px; text-align: center; }}
-QProgressBar::chunk {{ background: {c['accent_dk']}; }} QStatusBar {{ background: {c['panel']}; border-top: 1px solid {c['line']}; }}'''
-
+def qss(c, scale=None):
+    sc = font_scale() if scale is None else scale
+    fs_caption = max(11, round(12 * sc))
+    fs_body = max(13, round(14 * sc))
+    fs_sub = max(15, round(16 * sc))
+    fs_title = max(18, round(20 * sc))
+    fs_hero = max(22, round(24 * sc))
+    pad_v = max(6, round(8 * sc))
+    pad_h = max(10, round(14 * sc))
+    min_h = max(34, round(36 * sc))
+    return f'''
+QWidget {{
+    background: {c['bg']};
+    color: {c['text']};
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: {fs_body}px;
+}}
+#topBar {{
+    background: {c['panel']};
+    border-bottom: 1px solid {c['line']};
+}}
+#appTitle {{
+    background: transparent;
+    color: {c['text']};
+    font-size: {fs_sub}px;
+    font-weight: 700;
+}}
+#appVersion {{
+    background: transparent;
+    color: {c['dim']};
+    font-size: {fs_caption}px;
+}}
+QTabWidget::pane {{
+    border: 1px solid {c['line']};
+    background: {c['bg']};
+    top: -1px;
+}}
+QTabBar::tab {{
+    background: {c['panel']};
+    color: {c['dim']};
+    padding: {pad_v}px {pad_h}px;
+    margin-right: 2px;
+    border: 1px solid {c['line']};
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+    min-height: {max(24, round(24 * sc))}px;
+}}
+QTabBar::tab:hover {{
+    color: {c['text']};
+    background: {c['panel2']};
+}}
+QTabBar::tab:selected {{
+    background: {c['panel2']};
+    color: {c['accent']};
+    font-weight: 600;
+    border-bottom: 3px solid {c['accent']};
+}}
+QTabBar::tab:focus {{
+    border: 2px solid {c['focus']};
+}}
+#sectionGrip {{
+    background: {c['panel2']};
+    border-bottom: 2px solid {c['line_strong']};
+    border-radius: 4px;
+}}
+#sectionGrip:hover {{
+    border-bottom-color: {c['accent']};
+}}
+#sectionGrip:focus {{
+    border: 2px solid {c['focus']};
+}}
+QPushButton {{
+    background: {c['panel2']};
+    color: {c['text']};
+    border: 1px solid {c['line_strong']};
+    border-radius: 6px;
+    padding: {pad_v}px {pad_h}px;
+    min-height: {min_h - 16}px;
+    font-weight: 500;
+}}
+QPushButton:hover {{
+    border-color: {c['accent']};
+    color: {c['accent']};
+    background: {c['panel']};
+}}
+QPushButton:pressed {{
+    background: {c['line']};
+}}
+QPushButton:focus {{
+    border: 2px solid {c['focus']};
+}}
+QPushButton:disabled {{
+    color: {c['dim']};
+    background: {c['panel']};
+    border-color: {c['line']};
+}}
+QPushButton[role="primary"] {{
+    background: {c['accent']};
+    color: {c['on_primary']};
+    border: 1px solid {c['accent_dk']};
+    font-weight: 600;
+}}
+QPushButton[role="primary"]:hover {{
+    background: {c['accent_dk']};
+    color: {c['on_primary']};
+    border-color: {c['accent']};
+}}
+QPushButton[role="primary"]:focus {{
+    border: 2px solid {c['focus']};
+}}
+QPushButton[role="danger"] {{
+    background: {c['panel2']};
+    color: {c['bad']};
+    border: 1px solid {c['bad']};
+    font-weight: 600;
+}}
+QPushButton[role="danger"]:hover {{
+    background: {c['bad']};
+    color: {c['on_primary']};
+}}
+QPushButton[role="danger"]:focus {{
+    border: 2px solid {c['focus']};
+}}
+QPushButton#themeToggle {{
+    background: {c['panel2']};
+    color: {c['text']};
+    border: 1px solid {c['line_strong']};
+    border-radius: 6px;
+    padding: {max(4, round(6 * sc))}px {pad_h}px;
+    font-weight: 600;
+}}
+QPushButton#themeToggle:hover {{
+    border-color: {c['accent']};
+    color: {c['accent']};
+}}
+QPushButton#themeToggle:focus {{
+    border: 2px solid {c['focus']};
+}}
+QPushButton#donateBtn {{
+    background: {c['donate_bg']};
+    color: {c['donate_fg']};
+    border: 2px solid {c['donate_border']};
+    border-radius: 8px;
+    padding: {pad_v + 2}px {pad_h + 4}px;
+    font-size: {fs_sub}px;
+    font-weight: 700;
+}}
+QPushButton#donateBtn:hover {{
+    border-color: {c['text']};
+}}
+QPushButton#donateBtn:focus {{
+    border: 2px solid {c['focus']};
+}}
+QPushButton#donateStatusBtn {{
+    background: {c['donate_bg']};
+    color: {c['donate_fg']};
+    border: 1px solid {c['donate_border']};
+    border-radius: 6px;
+    padding: 4px 12px;
+    font-weight: 700;
+}}
+QPushButton#donateStatusBtn:focus {{
+    border: 2px solid {c['focus']};
+}}
+QLabel#infoBox {{
+    background: {c['panel']};
+    color: {c['text']};
+    border: 1px solid {c['line_strong']};
+    border-left: 4px solid {c['accent']};
+    border-radius: 8px;
+    padding: 12px 16px;
+}}
+QLabel#donateCard {{
+    background: {c['panel']};
+    color: {c['text']};
+    border: 2px solid {c['donate_border']};
+    border-radius: 10px;
+    padding: 16px;
+}}
+QLabel#aboutTitle {{
+    font-size: {fs_hero}px;
+    font-weight: 700;
+    color: {c['text']};
+}}
+QLabel#aboutVersion {{
+    font-size: {fs_body}px;
+    color: {c['dim']};
+}}
+QLineEdit, QPlainTextEdit, QSpinBox, QComboBox, QListWidget, QTableWidget, QTimeEdit {{
+    background: {c['panel']};
+    color: {c['text']};
+    border: 1px solid {c['line_strong']};
+    border-radius: 6px;
+    padding: {max(5, round(6 * sc))}px {max(8, round(10 * sc))}px;
+}}
+QLineEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, QComboBox:focus, QListWidget:focus, QTableWidget:focus, QTimeEdit:focus {{
+    border: 2px solid {c['focus']};
+}}
+QCheckBox {{
+    spacing: 8px;
+    padding: 4px 2px;
+}}
+QCheckBox:focus {{
+    border: 2px solid {c['focus']};
+    border-radius: 4px;
+}}
+QTableWidget {{
+    gridline-color: {c['line']};
+    alternate-background-color: {c['panel2']};
+}}
+QTableWidget::item {{
+    padding: 6px 8px;
+}}
+QTableWidget::item:selected, QListWidget::item:selected {{
+    background: {c['accent']};
+    color: {c['sel_fg']};
+}}
+QHeaderView::section {{
+    background: {c['panel2']};
+    color: {c['text']};
+    font-weight: 600;
+    border: 1px solid {c['line']};
+    padding: 8px 10px;
+}}
+QGroupBox {{
+    background: {c['panel']};
+    border: 1px solid {c['line']};
+    border-radius: 8px;
+    margin-top: {max(16, round(18 * sc))}px;
+    padding: 16px 12px 12px 12px;
+}}
+QGroupBox::title {{
+    color: {c['accent']};
+    font-weight: 600;
+    subcontrol-origin: margin;
+    left: 12px;
+    padding: 0 6px;
+}}
+QProgressBar {{
+    background: {c['panel']};
+    border: 1px solid {c['line_strong']};
+    border-radius: 6px;
+    text-align: center;
+    min-height: 22px;
+}}
+QProgressBar::chunk {{
+    background: {c['accent']};
+    border-radius: 4px;
+}}
+QStatusBar {{
+    background: {c['panel']};
+    color: {c['dim']};
+    border-top: 1px solid {c['line']};
+    padding: 4px 8px;
+}}
+QScrollArea {{
+    border: none;
+    background: {c['bg']};
+}}
+'''
 
 def open_url(u):
     QDesktopServices.openUrl(QUrl(u))
@@ -186,9 +460,72 @@ def label(text, wrap=True, rich=False):
     return l
 
 
-def box(text, color='#00a98a'):
+class FlowLayout(QLayout):
+    """Responsive wrapping layout so button rows wrap cleanly at 320px/375px/768px and 200% text scaling."""
+    def __init__(self, parent=None, margin=0, spacing=8):
+        super().__init__(parent)
+        self._items = []
+        self._spacing = spacing
+        self.setContentsMargins(margin, margin, margin, margin)
+
+    def addItem(self, item):
+        self._items.append(item)
+
+    def count(self):
+        return len(self._items)
+
+    def itemAt(self, index):
+        return self._items[index] if 0 <= index < len(self._items) else None
+
+    def takeAt(self, index):
+        return self._items.pop(index) if 0 <= index < len(self._items) else None
+
+    def expandingDirections(self):
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, width):
+        return self._do_layout(QRect(0, 0, max(1, width), 0), test_only=True)
+
+    def setGeometry(self, rect):
+        super().setGeometry(rect)
+        self._do_layout(rect, test_only=False)
+
+    def sizeHint(self):
+        return self.minimumSize()
+
+    def minimumSize(self):
+        size = QSize()
+        for item in self._items:
+            size = size.expandedTo(item.minimumSize())
+        m = self.contentsMargins()
+        return size + QSize(m.left() + m.right(), m.top() + m.bottom())
+
+    def _do_layout(self, rect, test_only):
+        m = self.contentsMargins()
+        eff = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
+        x, y, line_h = eff.x(), eff.y(), 0
+        sp = self._spacing
+        for item in self._items:
+            w_hint = item.sizeHint()
+            w = min(w_hint.width(), max(60, eff.width())) if eff.width() > 0 else w_hint.width()
+            h = item.heightForWidth(w) if item.hasHeightForWidth() else w_hint.height()
+            if x > eff.x() and x + w > eff.right() + 1:
+                x = eff.x()
+                y = y + line_h + sp
+                line_h = 0
+            if not test_only:
+                item.setGeometry(QRect(QPoint(x, y), QSize(w, h)))
+            x = x + w + sp
+            line_h = max(line_h, h)
+        return y + line_h - rect.y() + m.bottom()
+
+
+def box(text, color=None):
     l = label(text, rich=True)
-    l.setStyleSheet('QLabel { border: 1px solid %s; border-radius: 8px; padding: 10px; }' % color)
+    l.setObjectName('infoBox')
     return l
 
 
@@ -196,7 +533,8 @@ def table(headers):
     t = QTableWidget(0, len(headers)); t.setHorizontalHeaderLabels(headers)
     t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive); t.horizontalHeader().setStretchLastSection(True)
     t.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows); t.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-    t.verticalHeader().setVisible(False); t.setWordWrap(True)
+    t.setAlternatingRowColors(True)
+    t.verticalHeader().setVisible(False); t.verticalHeader().setDefaultSectionSize(max(40, round(40 * font_scale()))); t.setWordWrap(True)
     return t
 
 
@@ -216,6 +554,10 @@ def fill(t, rows, colors=None):
             if t.columnWidth(j) > 340:
                 t.setColumnWidth(j, 340)
     t.resizeRowsToContents()
+    min_rh = max(36, round(38 * font_scale()))
+    for i in range(t.rowCount()):
+        if t.rowHeight(i) < min_rh:
+            t.setRowHeight(i, min_rh)
 
 
 def sec(key, widget, default=180, label=''):
@@ -224,18 +566,27 @@ def sec(key, widget, default=180, label=''):
 
 
 def hrow(*widgets, stretch=True):
-    h = QHBoxLayout()
+    has_input = any(isinstance(w, (QLineEdit, QComboBox, QTimeEdit)) for w in widgets)
+    if has_input and not stretch:
+        h = FlowLayout(spacing=8)
+        for w in widgets:
+            if isinstance(w, QLineEdit):
+                w.setMinimumWidth(180)
+                w.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            h.addWidget(w)
+        return h
+    h = FlowLayout(spacing=8)
     for w in widgets:
         h.addWidget(w)
-    if stretch:
-        h.addStretch(1)
     return h
 
 
-def button(text, fn, tip=''):
+def button(text, fn, tip='', role=None):
     b = QPushButton(text); b.clicked.connect(fn)
     if tip:
         b.setToolTip(tip)
+    if role:
+        b.setProperty('role', role)
     return b
 
 
@@ -253,12 +604,31 @@ class Window(QMainWindow):
         icon = asset('icon.png')
         if icon:
             self.setWindowIcon(QIcon(icon))
-        self.tabs = QTabWidget(); self.tabs.setUsesScrollButtons(True); self.setCentralWidget(self.tabs)
+        self.setMinimumSize(300, 420)
+        root_w = QWidget(); root_l = QVBoxLayout(root_w); root_l.setContentsMargins(0, 0, 0, 0); root_l.setSpacing(0)
+        top_bar = QWidget(); top_bar.setObjectName('topBar')
+        tb_l = QHBoxLayout(top_bar); tb_l.setContentsMargins(16, 8, 16, 8); tb_l.setSpacing(8)
+        if icon:
+            sm_logo = QLabel(); sm_logo.setPixmap(QPixmap(icon).scaled(24, 24, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+            sm_logo.setStyleSheet('background: transparent;')
+            tb_l.addWidget(sm_logo)
+        title_lbl = QLabel(APP_NAME); title_lbl.setObjectName('appTitle'); tb_l.addWidget(title_lbl)
+        ver_lbl = QLabel('v' + VERSION); ver_lbl.setObjectName('appVersion'); tb_l.addWidget(ver_lbl)
+        tb_l.addStretch(1)
+        self.theme_btn = QPushButton(self._theme_toggle_label())
+        self.theme_btn.setObjectName('themeToggle')
+        self.theme_btn.setAccessibleName('Switch color theme')
+        self.theme_btn.clicked.connect(self.toggle_theme)
+        tb_l.addWidget(self.theme_btn)
+        root_l.addWidget(top_bar)
+        self.tabs = QTabWidget(); self.tabs.setUsesScrollButtons(True); self.tabs.tabBar().setElideMode(Qt.TextElideMode.ElideNone)
+        root_l.addWidget(self.tabs, 1)
+        self.setCentralWidget(root_w)
         for b in self.builders():
             b()
         self._start_tab = 0 if (screenshot_mode or _first_run_about()) else 1   # 1.4.1: About/Donate on first run only, then Status
         self.tabs.setCurrentIndex(self._start_tab)
-        don = QPushButton('\u2764 Donate'); don.setStyleSheet('QPushButton { font-weight: bold; background: #ffb000; color: #111; border-radius: 6px; padding: 2px 10px; }')
+        don = QPushButton('\u2764 Donate'); don.setObjectName('donateStatusBtn')
         don.clicked.connect(lambda: self.tabs.setCurrentIndex(0)); self.statusBar().addPermanentWidget(don)   # always visible, bottom right
         self.sb = QLabel(''); self.statusBar().addWidget(self.sb)
         self.rtw = QFileSystemWatcher(self); self.rtw.fileChanged.connect(lambda _: self.refresh_rt_log())
@@ -295,15 +665,42 @@ class Window(QMainWindow):
         except Exception:
             pass
 
+    def _theme_toggle_label(self):
+        return 'Dark Mode' if self.c.get('mode') == 'light' else 'Light Mode'
+
+    def toggle_theme(self):
+        target = 'dark' if self.c.get('mode') == 'light' else 'light'
+        self.set_opt('theme', target)
+        if hasattr(self, '_theme_combo'):
+            self._theme_combo.blockSignals(True)
+            self._theme_combo.setCurrentText(target)
+            self._theme_combo.blockSignals(False)
+        self._apply_theme()
+
     def _apply_theme(self):
         cfg = os.environ.get('XDG_CONFIG_HOME') or os.path.join(os.path.expanduser('~'), '.config')
         kde = os.path.join(cfg, 'kdeglobals')
         if hasattr(self, '_tw') and os.path.exists(kde) and kde not in self._tw.files():
             self._tw.addPath(kde)
         self.c = resolve_colors(self.s.get('theme'))
+        if hasattr(self, 'theme_btn'):
+            lbl = self._theme_toggle_label()
+            self.theme_btn.setText(lbl)
+            self.theme_btn.setToolTip('Switch to ' + lbl)
         app = QApplication.instance()
         if app is not None:
             app.setStyleSheet(qss(self.c))
+        if hasattr(self, 'st_head') and hasattr(self, 'status') and self.status:
+            try:
+                self.refresh_status()
+            except Exception:
+                pass
+        if hasattr(self, 'comp_table') and hasattr(self, 'comp_rows') and self.comp_rows:
+            try:
+                fill(self.comp_table, [(r['label'], r['state_text'], r['why']) for r in self.comp_rows],
+                     [self.c['accent'] if r['ok'] else self.c['warn'] for r in self.comp_rows])
+            except Exception:
+                pass
 
     # ---------- helpers ----------
     def add_tab(self, w, name):
@@ -443,25 +840,18 @@ class Window(QMainWindow):
         if icon:
             logo = QLabel(); logo.setPixmap(QPixmap(icon).scaled(128, 128, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
             logo.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(logo)
-        t = QLabel(f'<div style="font-size:20pt"><b>{APP_NAME}</b></div>'); t.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(t)
-        ver = QLabel(f'Version {VERSION}' + (f' ({BUILD_LABEL})' if BUILD_LABEL else '')); ver.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(ver)
-        don = QLabel('<div style="font-size:18pt"><b>\u2764 Keep CyberShield free: please donate \u2764</b></div>'
+        v.setContentsMargins(16, 16, 16, 16); v.setSpacing(12)
+        t = QLabel(APP_NAME); t.setObjectName('aboutTitle'); t.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(t)
+        ver = QLabel(f'Version {VERSION}' + (f' ({BUILD_LABEL})' if BUILD_LABEL else '')); ver.setObjectName('aboutVersion'); ver.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(ver)
+        don = QLabel('<h3>\u2764 Help me keep this free \u2014 Sponsor Now</h3>'
                      '<p>CyberShield is free and open source, built by one disabled Navy veteran with no company behind it. '
                      'Every security test, bug fix and new feature costs real money in AI tools and test hardware. '
                      'If it keeps your computer safe, please chip in. Even $3 keeps the next version coming.</p>')
+        don.setObjectName('donateCard')
         don.setWordWrap(True); don.setTextFormat(Qt.TextFormat.RichText); don.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        don.setStyleSheet('QLabel { border: 3px solid #ffb000; border-radius: 10px; padding: 12px; }'); v.addWidget(don)
-        give = QPushButton('\u2764  Donate on GitHub Sponsors'); give.setMinimumHeight(48)
-        give.setStyleSheet('QPushButton { font-size: 14pt; font-weight: bold; background: #ffb000; color: #111; border-radius: 8px; padding: 8px; }')
+        v.addWidget(don)
+        give = QPushButton('\u2764  Help me keep this free - Sponsor Now'); give.setObjectName('donateBtn'); give.setMinimumHeight(44)
         give.clicked.connect(lambda: open_url(DONATE_URL)); v.addWidget(give)
-        self._flash = 0
-        def flash():   # flashes for the first 20 seconds of every launch, like AIME
-            self._flash += 1
-            col = '#ff3b3b' if self._flash % 2 else '#ffb000'
-            don.setStyleSheet('QLabel { border: 4px solid %s; border-radius: 10px; padding: 12px; }' % col)
-            if self._flash >= 28:
-                self._ft.stop(); don.setStyleSheet('QLabel { border: 4px solid #ffb000; border-radius: 10px; padding: 12px; }')
-        self._ft = QTimer(w); self._ft.timeout.connect(flash); self._ft.start(700)
         intro = QLabel(self.ABOUT_INTRO)
         intro.setWordWrap(True); intro.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(intro)
         lic = QLabel('License: GPL-3.0-or-later'); lic.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(lic)
@@ -476,7 +866,7 @@ class Window(QMainWindow):
         self.st_head = label('<div style="font-size:16pt"><b>Checking your protection...</b></div>', rich=True); v.addWidget(self.st_head)
         self.adm_label = label('Admin service: starting'); v.addWidget(self.adm_label)
         self.defs_label = label('Virus definitions: waiting...', rich=True); v.addWidget(self.defs_label)
-        g = QGroupBox('Setup check (runs every time CyberShield opens)'); gv = QVBoxLayout(g)
+        g = QGroupBox('Setup check'); gv = QVBoxLayout(g)
         self.comp_table = table(['Component', 'State', 'What it is for']); gv.addWidget(sec('status.components', self.comp_table, 230, 'Components'))
         self.inst_all = button('Install everything missing', lambda: self.install(None))
         gv.addLayout(hrow(self.inst_all, button('Install selected', self.install_selected), button('Check again', self.refresh_status)))
@@ -992,7 +1382,7 @@ class Window(QMainWindow):
         self.bg(lambda: rootkit.check(tool, on_line=self.liner(self.rk_log)), done)
 
     def rk_show(self, tool, rows):
-        fill(self.rk_table, [(r['level'], r['finding'], r['explain'], r['action']) for r in rows], [RISK_COLORS[r['level']] for r in rows])
+        fill(self.rk_table, [(r['level'], r['finding'], r['explain'], r['action']) for r in rows], [risk_colors(self.c)[r['level']] for r in rows])
         cnt = {lv: sum(1 for r in rows if r['level'] == lv) for lv in risk.ORDER}
         if not rows:
             self.rk_state.setText('\u2714 %s found nothing suspicious.' % tool)
@@ -1255,7 +1645,7 @@ class Window(QMainWindow):
     # ---------- Settings ----------
     def build_settings(self):
         w = QWidget(); f = QFormLayout(w)
-        th = QComboBox(); th.addItems(['auto', 'light', 'dark', 'high'])
+        th = QComboBox(); self._theme_combo = th; th.addItems(['auto', 'light', 'dark', 'high'])
         cur_th = self.s.get('theme', 'auto')
         th.setCurrentText('auto' if cur_th not in ('light', 'dark', 'high') else cur_th)
         th.currentTextChanged.connect(lambda t: (self.set_opt('theme', t), self._apply_theme()))

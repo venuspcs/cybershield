@@ -7,28 +7,31 @@
 <meta name="description" content="CyberShield 1.4: one free app for malware scanning, a plain-language firewall, break-in alerts, rootkit checks and Proton VPN free, now with Verified Shared Threat Memory: a free, Ed25519-signed community threat feed with multi-network quorum and AI verification.">
 <link rel="icon" href="screenshots/icon.png">
 <style>
-:root{--bg:#070b0d;--panel:#0d1417;--line:#14c8a8;--acc:#14e0b8;--text:#e8f4f1;--dim:#9db3ae;--gold:#ffb000}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-a{color:var(--acc)}.wrap{max-width:1080px;margin:0 auto;padding:24px}
-header{text-align:center;padding:40px 0 10px}header img{width:110px;height:110px}
-h1{font-size:2.6rem;margin:.3em 0 .1em}h2{color:var(--acc);margin-top:2.2em}.tag{color:var(--dim);font-size:1.15rem;max-width:760px;margin:0 auto}
-.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:28px 0}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
-.card h3{margin:.1em 0 .3em}.card small{color:var(--dim)}
-.btn{display:inline-block;margin:8px 8px 0 0;padding:9px 14px;border-radius:8px;border:1px solid var(--line);color:var(--text);text-decoration:none;font-weight:600}
-.btn.main{background:var(--acc);color:#04110e;border-color:var(--acc)}
-.donate{position:fixed;right:18px;bottom:18px;background:var(--gold);color:#1a1200;font-weight:700;padding:10px 16px;border-radius:10px;text-decoration:none;box-shadow:0 4px 18px #0008;z-index:9}
-.donbox{border:4px solid var(--gold);border-radius:12px;padding:18px;text-align:center;margin:30px 0;background:var(--panel)}
-.feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}.feat div{background:var(--panel);border-radius:10px;padding:14px;border-left:3px solid var(--acc)}
-.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}.shots figure{margin:0}.shots img{width:100%;border:1px solid #1f2d31;border-radius:8px}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:18px 0}
-.stats div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;text-align:center}.stats b{display:block;color:var(--gold);font-size:2rem}.stats span{color:var(--dim);font-size:.95rem}
-.shots figcaption{color:var(--dim);font-size:.9rem;text-align:center}
-pre{background:#030607;border:1px solid #1f2d31;border-radius:8px;padding:12px;overflow:auto;font-size:.9rem}
-footer{color:var(--dim);text-align:center;padding:40px 0 80px}
+:root{--bg:#f6f8fa;--panel:#ffffff;--panel2:#eaf0f4;--line:#cbd5e1;--acc:#006e58;--acc-dk:#005645;--on-acc:#ffffff;--text:#111827;--dim:#475569;--gold:#f2b01e;--gold-fg:#111827;--focus:#0b5fff}
+[data-theme="dark"]{--bg:#0d1117;--panel:#161b22;--panel2:#1f2630;--line:#30363d;--acc:#2dd4bf;--acc-dk:#14b8a6;--on-acc:#04221d;--text:#e6edf3;--dim:#9fb1be;--gold:#f2b01e;--gold-fg:#111827;--focus:#58a6ff}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1117;--panel:#161b22;--panel2:#1f2630;--line:#30363d;--acc:#2dd4bf;--acc-dk:#14b8a6;--on-acc:#04221d;--text:#e6edf3;--dim:#9fb1be;--gold:#f2b01e;--gold-fg:#111827;--focus:#58a6ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--acc)}a:focus-visible,button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 24px;background:var(--panel);border-bottom:1px solid var(--line)}
+.sponsor-cta{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;background:var(--gold);color:var(--gold-fg);font-weight:700;text-decoration:none;border-radius:8px}
+.theme-btn{min-height:44px;padding:8px 16px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;font-weight:600;cursor:pointer}
+.wrap{max-width:1080px;margin:0 auto;padding:24px}
+header{text-align:center;padding:32px 0 12px}header img{width:110px;height:110px}
+h1{font-size:clamp(1.8rem,4vw,2.5rem);margin:.3em 0 .1em}h2{color:var(--acc);margin-top:2em}.tag{color:var(--dim);font-size:1.1rem;max-width:60ch;margin:0 auto}
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:24px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 16px;background:var(--acc);color:var(--on-acc);font-weight:600;text-decoration:none;border-radius:8px}
+.btn:hover{background:var(--acc-dk)}
+img{max-width:100%;height:auto;border-radius:8px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
+<nav class="topbar" aria-label="Page controls">
+  <a class="sponsor-cta" href="https://github.com/sponsors/venuspcs">&#x2764; Help me keep this free - Sponsor Now</a>
+  <button id="theme-toggle" class="theme-btn" type="button">Dark Mode</button>
+</nav>
 <a class="donate" href="https://github.com/sponsors/venuspcs">&#10084; Donate</a>
 <div class="wrap">
 <header>
@@ -159,5 +162,29 @@ sudo flatpak install ./CyberShield-1.4.1-aarch64.flatpak    # ARM64 / Raspberry 
 </div>
 <footer>CyberShield is free software under the GNU GPL v3 or later. Made by <a href="https://x.com/VeteranPrepper">Richard Colbert</a>, a disabled Navy veteran, at <a href="https://www.veteranprepper.org">veteranprepper.org</a>.</footer>
 </div>
+<script>
+(function(){
+  var btn=document.getElementById('theme-toggle');
+  function currentMode(){
+    var attr=document.documentElement.getAttribute('data-theme');
+    if(attr==='light'||attr==='dark')return attr;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+  }
+  function sync(){
+    var m=currentMode();
+    btn.textContent=m==='light'?'Dark Mode':'Light Mode';
+    btn.setAttribute('aria-label','Switch to '+btn.textContent);
+  }
+  var saved=localStorage.getItem('cybershield-theme');
+  if(saved==='light'||saved==='dark')document.documentElement.setAttribute('data-theme',saved);
+  sync();
+  btn.addEventListener('click',function(){
+    var next=currentMode()==='light'?'dark':'light';
+    document.documentElement.setAttribute('data-theme',next);
+    localStorage.setItem('cybershield-theme',next);
+    sync();
+  });
+})();
+</script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 """CyberShield 1.4.1 tests: AppArmor freshclam.conf rule, fail2ban start verification, Light/Dark theme and first-run-only About."""
-import os, stat, sys, tempfile, unittest
+import os, shutil, stat, sys, tempfile, unittest
 from unittest import mock
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -9,7 +9,7 @@ from cybershield import roothelper as H   # noqa: E402
 
 class AppArmorRule(unittest.TestCase):
     def setUp(self):
-        self.d = tempfile.mkdtemp(dir='/workspace/cybershield-1.4.1')
+        self.d = tempfile.mkdtemp(prefix='.tmp-test-', dir=ROOT)
         self.prof_dir = os.path.join(self.d, 'etc/apparmor.d'); os.makedirs(self.prof_dir)
         self.profile = os.path.join(self.prof_dir, 'usr.bin.freshclam')
         with open(self.profile, 'w') as f:
@@ -25,6 +25,7 @@ class AppArmorRule(unittest.TestCase):
 
     def tearDown(self):
         for x in self.p: x.stop()
+        shutil.rmtree(self.d, ignore_errors=True)
 
     def test_adds_rule_creates_dir_and_reloads(self):
         note = H.ensure_freshclam_apparmor()

@@ -444,7 +444,7 @@ class WinWindow(G.Window):
 
     def rk_show(self, tool, rows):
         fill(self.rk_table, [(r['level'], r['where'], r['name'], r['what'], r['todo'], r['path'] or r['cmd']) for r in rows],
-             [RISK_COLORS.get(r['level']) for r in rows])
+             [G.risk_colors(self.c).get(r['level']) for r in rows])
         cnt = {lvl: sum(1 for r in rows if r['level'] == lvl) for lvl in (risk.HIGH, risk.MEDIUM, risk.LOW, risk.SAFE)}
         col = self.c['bad'] if cnt[risk.HIGH] else (self.c['warn'] if cnt[risk.MEDIUM] else self.c['accent'])
         self.rk_state.setText('<b style="color:%s">%s %d high, %d medium, %d low, %d safe</b> (%s, %d items). %s' % (
@@ -533,7 +533,7 @@ class WinWindow(G.Window):
     # ---------- Settings ----------
     def w_settings(self):
         w = QWidget(); f = QFormLayout(w)
-        th = QComboBox(); th.addItems(['auto', 'light', 'dark', 'high'])
+        th = QComboBox(); self._theme_combo = th; th.addItems(['auto', 'light', 'dark', 'high'])
         cur_th = self.s.get('theme', 'auto')
         th.setCurrentText('auto' if cur_th not in ('light', 'dark', 'high') else cur_th)
         th.currentTextChanged.connect(lambda t: (self.set_opt('theme', t), self._apply_theme()))
