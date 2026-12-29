@@ -20,16 +20,16 @@ CyberShield puts antivirus scanning, a firewall you can actually read, break-in 
 
 ## Download
 
-CyberShield **1.4.1** is the current version, with ready-to-install files for all four platforms on the [releases page](https://github.com/venuspcs/cybershield/releases).
+CyberShield **1.5.0** is the current version, with ready-to-install files for all four platforms on the [releases page](https://github.com/venuspcs/cybershield/releases).
 
 | Your computer | Download |
 |---|---|
-| **Windows**, Intel or AMD (most PCs and laptops) | [CyberShield-1.4.1-windows-x64-setup.exe](https://github.com/venuspcs/cybershield/releases/download/v1.4.1/CyberShield-1.4.1-windows-x64-setup.exe) (installer) or [portable zip](https://github.com/venuspcs/cybershield/releases/download/v1.4.1/CyberShield-1.4.1-windows-x64.zip) |
-| **Windows on ARM** (Snapdragon laptops, Raspberry Pi 5) | [CyberShield-1.4.1-windows-arm64-setup.exe](https://github.com/venuspcs/cybershield/releases/download/v1.4.1/CyberShield-1.4.1-windows-arm64-setup.exe) (installer) or [portable zip](https://github.com/venuspcs/cybershield/releases/download/v1.4.1/CyberShield-1.4.1-windows-arm64.zip) |
-| **GNU/Linux**, Intel or AMD | [CyberShield-1.4.1-x86_64.flatpak](https://github.com/venuspcs/cybershield/releases/download/v1.4.1/CyberShield-1.4.1-x86_64.flatpak) |
-| **GNU/Linux on ARM64** (Raspberry Pi 5 and other ARM64 boards) | [CyberShield-1.4.1-aarch64.flatpak](https://github.com/venuspcs/cybershield/releases/download/v1.4.1/CyberShield-1.4.1-aarch64.flatpak) |
+| **Windows**, Intel or AMD (most PCs and laptops) | [CyberShield-1.5.0-windows-x64-setup.exe](https://github.com/venuspcs/cybershield/releases/download/v1.5.0/CyberShield-1.5.0-windows-x64-setup.exe) (installer) or [portable zip](https://github.com/venuspcs/cybershield/releases/download/v1.5.0/CyberShield-1.5.0-windows-x64.zip) |
+| **Windows on ARM** (Snapdragon laptops, Raspberry Pi 5) | [CyberShield-1.5.0-windows-arm64-setup.exe](https://github.com/venuspcs/cybershield/releases/download/v1.5.0/CyberShield-1.5.0-windows-arm64-setup.exe) (installer) or [portable zip](https://github.com/venuspcs/cybershield/releases/download/v1.5.0/CyberShield-1.5.0-windows-arm64.zip) |
+| **GNU/Linux**, Intel or AMD | [CyberShield-1.5.0-x86_64.flatpak](https://github.com/venuspcs/cybershield/releases/download/v1.5.0/CyberShield-1.5.0-x86_64.flatpak) |
+| **GNU/Linux on ARM64** (Raspberry Pi 5 and other ARM64 boards) | [CyberShield-1.5.0-aarch64.flatpak](https://github.com/venuspcs/cybershield/releases/download/v1.5.0/CyberShield-1.5.0-aarch64.flatpak) |
 
-Checksums: [SHA256SUMS.txt](https://github.com/venuspcs/cybershield/releases/download/v1.4.1/SHA256SUMS.txt). All files are on the [1.4.1 release page](https://github.com/venuspcs/cybershield/releases/tag/v1.4.1). Website: [venuspcs.github.io/cybershield](https://venuspcs.github.io/cybershield/).
+Checksums: [SHA256SUMS.txt](https://github.com/venuspcs/cybershield/releases/download/v1.5.0/SHA256SUMS.txt). All files are on the [1.5.0 release page](https://github.com/venuspcs/cybershield/releases/tag/v1.5.0). Website: [venuspcs.github.io/cybershield](https://venuspcs.github.io/cybershield/).
 
 ## What it does
 
@@ -76,8 +76,8 @@ New in 1.4.0, **CyberShield Shared Threat Memory** is CyberShield's own free, pu
 1. Install Flatpak and Flathub if you don't already have them: see [flathub.org/setup](https://flathub.org/setup). On Debian, Ubuntu and Raspberry Pi OS run `sudo apt install flatpak`, then `sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo`.
 2. Install the bundle for your computer **system-wide** (recommended):
    ```
-   sudo flatpak install ./CyberShield-1.4.1-x86_64.flatpak     # Intel or AMD
-   sudo flatpak install ./CyberShield-1.4.1-aarch64.flatpak    # ARM64 / Raspberry Pi 5
+   sudo flatpak install ./CyberShield-1.5.0-x86_64.flatpak     # Intel or AMD
+   sudo flatpak install ./CyberShield-1.5.0-aarch64.flatpak    # ARM64 / Raspberry Pi 5
    ```
    Flatpak downloads the free runtime it needs from Flathub. A system-wide install lives in a root-owned folder, so nothing running as you (including malware) can change CyberShield's files. A `--user` install still works, but CyberShield will warn you about it.
    On first start, CyberShield asks to install its small admin helper as a root-owned file at `/usr/libexec/cybershield-root-helper` and checks its fingerprint every time it starts (since 1.2.0).
@@ -87,7 +87,7 @@ New in 1.4.0, **CyberShield Shared Threat Memory** is CyberShield's own free, pu
 ### Check your download
 ```
 sha256sum -c SHA256SUMS.txt --ignore-missing                      # GNU/Linux
-Get-FileHash .\CyberShield-1.4.1-windows-x64-setup.exe         # Windows PowerShell; compare with SHA256SUMS.txt
+Get-FileHash .\CyberShield-1.5.0-windows-x64-setup.exe         # Windows PowerShell; compare with SHA256SUMS.txt
 ```
 
 ## Screenshots
@@ -107,3 +107,9 @@ By [Richard Colbert](https://x.com/VeteranPrepper), a disabled Navy veteran, at 
 ## License
 
 GNU General Public License v3.0 or later. See [LICENSE](LICENSE).
+
+## Screenshots (Design Playbook v1.5.0)
+
+| Light Mode | Dark Mode |
+| --- | --- |
+| ![CyberShield Light Mode](docs/screenshots/design-playbook-gate/status-light-1280.png) | ![CyberShield Dark Mode](docs/screenshots/design-playbook-gate/status-dark-1280.png) |

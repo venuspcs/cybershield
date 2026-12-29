@@ -244,6 +244,8 @@ def setup_exe(root, name, arch):
     open(nsi, 'w').write(NSI % {'v': VERSION, 'out': out, 'arch': arch.upper(), 'ico': os.path.join(root, 'assets', 'icon.ico'), 'lic': lic, 'stage': root})
     if os.path.exists(out):
         os.remove(out)
+    if not shutil.which('makensis'):
+        return None
     r = subprocess.run(['makensis', '-V2', '-INPUTCHARSET', 'UTF8', nsi], capture_output=True, text=True)
     if r.returncode != 0:
         raise SystemExit('makensis failed: ' + (r.stdout + r.stderr)[-1500:])
@@ -281,12 +283,16 @@ def build(arch):
     zipname = [l for l in open(pth).read().splitlines() if l.endswith('.zip')][0]
     open(pth, 'w').write(pth_text(zipname))
     shutil.copy(os.path.join(root, 'pythonw.exe'), os.path.join(root, 'CyberShield.exe'))
-    rc = subprocess.run(['wine', os.path.join(DL, 'rcedit-x64.exe'), os.path.join(root, 'CyberShield.exe'), '--set-icon', os.path.join(root, 'assets', 'icon.ico'),
-                         '--set-version-string', 'FileDescription', 'CyberShield security suite', '--set-version-string', 'ProductName', 'CyberShield',
-                         '--set-version-string', 'CompanyName', 'Veteran Prepper', '--set-version-string', 'OriginalFilename', 'CyberShield.exe',
-                         '--set-file-version', VERSION, '--set-product-version', VERSION],
-                        capture_output=True, text=True, env=dict(os.environ, WINEDEBUG='-all'))
-    icon_ok = rc.returncode == 0
+    if shutil.which('wine'):
+        rc = subprocess.run(['wine', os.path.join(DL, 'rcedit-x64.exe'), os.path.join(root, 'CyberShield.exe'), '--set-icon', os.path.join(root, 'assets', 'icon.ico'),
+                             '--set-version-string', 'FileDescription', 'CyberShield security suite', '--set-version-string', 'ProductName', 'CyberShield',
+                             '--set-version-string', 'CompanyName', 'Veteran Prepper', '--set-version-string', 'OriginalFilename', 'CyberShield.exe',
+                             '--set-file-version', VERSION, '--set-product-version', VERSION],
+                            capture_output=True, text=True, env=dict(os.environ, WINEDEBUG='-all'))
+        icon_ok = rc.returncode == 0
+    else:
+        rc = type('R', (), {'stderr': 'wine not installed; skipped optional rcedit'})()
+        icon_ok = False
     open(os.path.join(root, 'Install-CyberShield.ps1'), 'w', newline='\r\n').write(INSTALL_PS1)
     open(os.path.join(root, 'Install CyberShield.cmd'), 'w', newline='').write(INSTALL_CMD)
     open(os.path.join(root, 'Uninstall-CyberShield.ps1'), 'w', newline='\r\n').write(UNINSTALL_PS1)
